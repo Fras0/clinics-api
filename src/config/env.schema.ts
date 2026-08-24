@@ -24,6 +24,9 @@ export const envSchema = z.object({
     .int()
     .positive()
     .default(10_000),
+  SEED_ADMIN_EMAIL: z.email().transform((v) => v.trim().toLowerCase()).optional(),
+  SEED_ADMIN_PASSWORD: z.string().min(8).optional(),
+  SEED_TEST_ACCOUNTS_PASSWORD: z.string().min(8).optional(),
 });
 
 export type EnvironmentVariables = z.infer<typeof envSchema>;

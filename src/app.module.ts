@@ -12,6 +12,7 @@ import { DemoModule } from './modules/demo/demo.module';
 import { HealthModule } from './modules/health/health.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { RedisModule } from './modules/redis/redis.module';
+import { UsersModule } from './modules/users/users.module';
 
 /**
  * Root module wiring configuration, i18n catalogs, connection infrastructure,
@@ -45,6 +46,7 @@ import { RedisModule } from './modules/redis/redis.module';
     ConfigurationModule,
     RedisModule,
     PrismaModule,
+    UsersModule,
     HealthModule,
     // Demo validating routes exist only outside production (T029).
     ...(process.env['NODE_ENV'] === 'production' ? [] : [DemoModule]),

@@ -1,5 +1,12 @@
 {
   "notFound": "The requested resource was not found",
   "unparseableBody": "The request body could not be parsed",
-  "internal": "An unexpected internal error occurred"
+  "internal": "An unexpected internal error occurred",
+  "users": {
+    "email_taken": "An account with this email address already exists",
+    "role_invalid": "The provided role is not supported",
+    "password_too_short": "Password must be at least 8 characters long",
+    "account_suspended": "This account is suspended and cannot be used",
+    "profile_invalid": "The profile details provided for this role are incomplete"
+  }
 }
