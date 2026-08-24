@@ -1,0 +1,5 @@
+{
+  "notFound": "The requested resource was not found",
+  "unparseableBody": "The request body could not be parsed",
+  "internal": "An unexpected internal error occurred"
+}

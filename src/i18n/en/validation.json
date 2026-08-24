@@ -1,0 +1,9 @@
+{
+  "email": {
+    "invalid": "Email address is not valid"
+  },
+  "age": {
+    "integer": "Age must be an integer",
+    "positive": "Age must be a positive number"
+  }
+}

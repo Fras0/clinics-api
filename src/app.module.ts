@@ -1,0 +1,65 @@
+import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { ConfigModule } from '@nestjs/config';
+import { HeaderResolver, I18nJsonLoader, I18nModule, I18nService } from 'nestjs-i18n';
+import { join } from 'node:path';
+
+import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { I18nValidationPipe } from './common/pipes/i18n-validation.pipe';
+import { ConfigurationModule } from './config/configuration.module';
+import { parseEnvironment } from './config/env.validation';
+import { DemoModule } from './modules/demo/demo.module';
+import { HealthModule } from './modules/health/health.module';
+import { PrismaModule } from './modules/prisma/prisma.module';
+import { RedisModule } from './modules/redis/redis.module';
+
+/**
+ * Root module wiring configuration, i18n catalogs, connection infrastructure,
+ * and the global error contract (envelope + localized validation).
+ *
+ * Import order is significant for graceful-shutdown ordering: Nest destroys
+ * modules in reverse initialization order, so `RedisModule` before
+ * `PrismaModule` yields teardown sequence: drain HTTP → Prisma $disconnect →
+ * redis.quit() (R-009).
+ */
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      // Aggregate validation (FR-001): throws EnvironmentValidationError naming
+      // every offending setting when the environment is invalid.
+      validate: (env) => parseEnvironment(env),
+    }),
+    I18nModule.forRoot({
+      fallbackLanguage: 'en',
+      loader: I18nJsonLoader,
+      loaderOptions: {
+        path: join(process.cwd(), 'src', 'i18n'),
+        watch: process.env['NODE_ENV'] !== 'production',
+      },
+      // Per-request language resolution (FR-018): x-custom-lang first, then
+      // Accept-Language; fallbackLanguage 'en' covers everything else.
+      resolvers: [{ use: HeaderResolver, options: ['x-custom-lang', 'accept-language'] }],
+      logging: false,
+    }),
+    ConfigurationModule,
+    RedisModule,
+    PrismaModule,
+    HealthModule,
+    // Demo validating routes exist only outside production (T029).
+    ...(process.env['NODE_ENV'] === 'production' ? [] : [DemoModule]),
+  ],
+  providers: [
+    {
+      provide: APP_PIPE,
+      useFactory: (i18n: I18nService) => new I18nValidationPipe(i18n),
+      inject: [I18nService],
+    },
+    {
+      provide: APP_FILTER,
+      useFactory: (i18n: I18nService) => new HttpExceptionFilter(i18n),
+      inject: [I18nService],
+    },
+  ],
+})
+export class AppModule {}

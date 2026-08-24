@@ -1,0 +1,48 @@
+import type { EnvironmentVariables } from './env.schema';
+import {
+  EnvironmentValidationError,
+  formatValidationReport,
+  parseEnvironment,
+} from './env.validation';
+
+export { EnvironmentValidationError, formatValidationReport, parseEnvironment };
+export type { EnvironmentVariables };
+
+export type NodeEnv = 'development' | 'test' | 'production';
+
+/**
+ * Typed, immutable snapshot of validated runtime settings (data-model.md
+ * `ApplicationConfiguration`). Constructed exclusively from a Zod-validated parse;
+ * never partially valid (FR-001).
+ */
+export interface ApplicationConfiguration {
+  readonly nodeEnv: NodeEnv;
+  readonly port: number;
+  readonly databaseUrl: string;
+  readonly redisUrl: string;
+  readonly healthProbeTimeoutMs: number;
+  readonly gracefulShutdownTimeoutMs: number;
+}
+
+/** Injection token for the validated configuration snapshot. */
+export const APP_CONFIG = Symbol('APP_CONFIG');
+
+function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration {
+  return Object.freeze({
+    nodeEnv: env.NODE_ENV,
+    port: env.PORT,
+    databaseUrl: env.DATABASE_URL,
+    redisUrl: env.REDIS_URL,
+    healthProbeTimeoutMs: env.HEALTH_PROBE_TIMEOUT_MS,
+    gracefulShutdownTimeoutMs: env.GRACEFUL_SHUTDOWN_TIMEOUT_MS,
+  });
+}
+
+/**
+ * Validates the given environment and returns the typed, immutable snapshot.
+ */
+export function loadConfiguration(
+  env: Record<string, unknown> = process.env,
+): ApplicationConfiguration {
+  return buildConfiguration(parseEnvironment(env));
+}
