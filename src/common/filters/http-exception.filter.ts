@@ -5,12 +5,19 @@ import type { Response } from 'express';
 
 import { resolveRequestLocale } from '../locale';
 
-export type ErrorCategory = 'VALIDATION_ERROR' | 'NOT_FOUND' | 'INTERNAL_SERVER_ERROR';
+export type ErrorCategory =
+  | 'VALIDATION_ERROR'
+  | 'NOT_FOUND'
+  | 'INTERNAL_SERVER_ERROR'
+  | 'AUTHENTICATION_ERROR'
+  | 'CONFLICT';
 
 const CATEGORY_VALUES: ReadonlySet<string> = new Set<string>([
   'VALIDATION_ERROR',
   'NOT_FOUND',
   'INTERNAL_SERVER_ERROR',
+  'AUTHENTICATION_ERROR',
+  'CONFLICT',
 ]);
 
 const UNPARSEABLE_BODY_SIGNATURES: readonly RegExp[] = [
@@ -32,7 +39,33 @@ const FALLBACK_TEXT: Record<string, string> = {
   NOT_FOUND: 'The requested resource was not found',
   INTERNAL_SERVER_ERROR: 'An unexpected internal error occurred',
   VALIDATION_ERROR: 'The request could not be validated',
+  AUTHENTICATION_ERROR: 'Authentication is required and was not provided or is invalid',
+  CONFLICT: 'The request conflicts with the current state of the resource',
 };
+
+/**
+ * Structural contract for typed domain errors (the modules' errors.ts files):
+ * they carry their own message key and HTTP mapping so the filter can render
+ * the localized envelope without importing domain modules.
+ */
+interface LocalizedDomainError {
+  readonly i18nKey: string;
+  readonly httpStatus: number;
+  readonly errorCategory: ErrorCategory;
+}
+
+function isLocalizedDomainError(exception: unknown): exception is LocalizedDomainError {
+  if (!(exception instanceof Error)) {
+    return false;
+  }
+  const candidate = exception as Partial<LocalizedDomainError>;
+  return (
+    typeof candidate.i18nKey === 'string' &&
+    typeof candidate.httpStatus === 'number' &&
+    candidate.errorCategory !== undefined &&
+    CATEGORY_VALUES.has(candidate.errorCategory)
+  );
+}
 
 function isBodyParserSyntaxError(exception: unknown): boolean {
   if (!(exception instanceof SyntaxError)) {
@@ -105,19 +138,33 @@ export class HttpExceptionFilter implements ExceptionFilter {
       };
     }
 
+    if (isLocalizedDomainError(exception)) {
+      return {
+        ...base,
+        statusCode: exception.httpStatus,
+        message: await this.translate(`errors.${exception.i18nKey}`, lang),
+        error: exception.errorCategory,
+      };
+    }
+
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const payload = exception.getResponse();
 
-      // Bodies already categorized by our own pipe/filter carry a taxonomy label;
-      // framework defaults ('Bad Request', 'Not Found') are re-mapped below.
+      // Bodies already categorized by our own pipe/filter/guard carry a
+      // taxonomy label; `messageKey` payloads are localized here; framework
+      // defaults ('Bad Request', 'Not Found') are re-mapped below.
       if (
         typeof payload === 'object' &&
         payload !== null &&
         'error' in payload &&
         CATEGORY_VALUES.has(String((payload as { error?: unknown }).error))
       ) {
-        const categorized = payload as { message?: string | string[]; error?: ErrorCategory };
+        const categorized = payload as {
+          message?: string | string[];
+          messageKey?: string;
+          error?: ErrorCategory;
+        };
         const passthrough = categorized.message;
         return {
           ...base,
@@ -125,7 +172,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
           message:
             typeof passthrough === 'string' || Array.isArray(passthrough)
               ? passthrough
-              : await this.translate('errors.internal', lang),
+              : typeof categorized.messageKey === 'string'
+                ? await this.translate(`errors.${categorized.messageKey}`, lang)
+                : await this.translate('errors.internal', lang),
           error: categorized.error as ErrorCategory,
         };
       }

@@ -18,6 +18,12 @@ enum AccountStatus {
   SUSPENDED
 }
 
+enum CredentialStatus {
+  ACTIVE
+  ROTATED
+  REVOKED
+}
+
 model User {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email        String        @unique
@@ -29,6 +35,9 @@ model User {
 
   patientProfile PatientProfile?
   doctorProfile  DoctorProfile?
+
+  authSessions        AuthSession[]
+  renewalCredentials  RenewalCredential[]
 }
 
 model PatientProfile {
@@ -45,4 +54,39 @@ model DoctorProfile {
   specialty String
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Session lineage (003): unit of replay-triggered revocation. Lifecycle state
+// lives on RenewalCredential records, never on the session itself.
+model AuthSession {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  renewalCredentials RenewalCredential[]
+
+  @@index([userId])
+}
+
+// Verifiable record of one issued renewal proof (FR-006); raw token value is
+// never stored — only sha256 digest (FR-010).
+model RenewalCredential {
+  id             String           @id @db.Uuid
+  sessionId      String           @db.Uuid
+  userId         String           @db.Uuid
+  tokenDigest    String           @unique
+  status         CredentialStatus @default(ACTIVE)
+  issuedAt       DateTime         @default(now())
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  supersededById String?          @unique @db.Uuid
+
+  session      AuthSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  supersededBy RenewalCredential? @relation("RenewalLineage", fields: [supersededById], references: [id], onDelete: SetNull)
+  supersedes   RenewalCredential? @relation("RenewalLineage")
+
+  @@index([expiresAt])
+  @@index([sessionId])
 }

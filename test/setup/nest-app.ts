@@ -12,6 +12,11 @@ export interface AppTestContext {
   infra: InfrastructureHandles;
 }
 
+const TEST_AUTH_ENV: Readonly<Record<string, string>> = {
+  AUTH_JWT_SECRET: 'integration-test-access-secret-0123456789abcdef',
+  AUTH_JWT_RENEWAL_SECRET: 'integration-test-renewal-secret-0123456789abcdef',
+};
+
 /**
  * Boots the REAL application (AppModule) against disposable real stores and
  * applies the same runtime wiring as src/main.ts (global prefix, exclusions).
@@ -23,8 +28,13 @@ export async function createIntegrationApp(
 ): Promise<AppTestContext> {
   const infra = await startInfrastructure();
   process.env['NODE_ENV'] = process.env['NODE_ENV'] ?? 'test';
-  process.env['DATABASE_URL'] = process.env['DATABASE_URL'] ?? infra.postgres.getConnectionUri();
-  process.env['REDIS_URL'] = process.env['REDIS_URL'] ?? infra.redis.getConnectionUrl();
+  // ALWAYS rebind to THIS call's containers — a previous suite in the same
+  // worker may have left a DATABASE_URL pointing at already-stopped stores.
+  process.env['DATABASE_URL'] = infra.postgres.getConnectionUri();
+  process.env['REDIS_URL'] = infra.redis.getConnectionUrl();
+  for (const [key, value] of Object.entries(TEST_AUTH_ENV)) {
+    process.env[key] = value;
+  }
   for (const [key, value] of Object.entries(env ?? {})) {
     process.env[key] = value;
   }

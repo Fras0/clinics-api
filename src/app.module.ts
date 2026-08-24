@@ -1,13 +1,15 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { HeaderResolver, I18nJsonLoader, I18nModule, I18nService } from 'nestjs-i18n';
 import { join } from 'node:path';
 
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { I18nValidationPipe } from './common/pipes/i18n-validation.pipe';
 import { ConfigurationModule } from './config/configuration.module';
 import { parseEnvironment } from './config/env.validation';
+import { AuthModule } from './modules/auth/auth.module';
 import { DemoModule } from './modules/demo/demo.module';
 import { HealthModule } from './modules/health/health.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
@@ -47,6 +49,7 @@ import { UsersModule } from './modules/users/users.module';
     RedisModule,
     PrismaModule,
     UsersModule,
+    AuthModule,
     HealthModule,
     // Demo validating routes exist only outside production (T029).
     ...(process.env['NODE_ENV'] === 'production' ? [] : [DemoModule]),
@@ -61,6 +64,12 @@ import { UsersModule } from './modules/users/users.module';
       provide: APP_FILTER,
       useFactory: (i18n: I18nService) => new HttpExceptionFilter(i18n),
       inject: [I18nService],
+    },
+    {
+      // Secure-by-default: every route requires a valid Bearer access
+      // credential unless the route/controller is marked @Public().
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
     },
   ],
 })

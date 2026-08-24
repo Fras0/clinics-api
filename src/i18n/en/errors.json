@@ -2,6 +2,12 @@
   "notFound": "The requested resource was not found",
   "unparseableBody": "The request body could not be parsed",
   "internal": "An unexpected internal error occurred",
+  "auth": {
+    "invalid_credentials": "Invalid email or password",
+    "renewal_invalid": "Your session could not be renewed. Please sign in again",
+    "access_invalid": "Your session is invalid or has expired. Please sign in again",
+    "replay_detected": "Session lineage revoked due to renewal credential replay"
+  },
   "users": {
     "email_taken": "An account with this email address already exists",
     "role_invalid": "The provided role is not supported",

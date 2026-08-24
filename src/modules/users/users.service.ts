@@ -1,5 +1,8 @@
+import { Inject } from '@nestjs/common';
 import { Prisma, type AccountStatus, type Role } from '@prisma/client';
 
+import { PrismaService } from '../prisma/prisma.service';
+import { PasswordHashService } from './password-hash.service';
 import {
   AccountSuspendedError,
   EmailTakenError,
@@ -36,8 +39,8 @@ function canonicalizeEmail(email: string): string {
 
 export class UsersService {
   constructor(
-    private readonly db: UsersDb,
-    private readonly hasher: PasswordHasher,
+    @Inject(PrismaService) private readonly db: UsersDb,
+    @Inject(PasswordHashService) private readonly hasher: PasswordHasher,
   ) {}
 
   async provisionAccount(

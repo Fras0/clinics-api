@@ -27,6 +27,10 @@ export const envSchema = z.object({
   SEED_ADMIN_EMAIL: z.email().transform((v) => v.trim().toLowerCase()).optional(),
   SEED_ADMIN_PASSWORD: z.string().min(8).optional(),
   SEED_TEST_ACCOUNTS_PASSWORD: z.string().min(8).optional(),
+  AUTH_JWT_SECRET: z.string().min(32),
+  AUTH_JWT_RENEWAL_SECRET: z.string().min(32),
+  AUTH_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  AUTH_RENEWAL_TTL_SECONDS: z.coerce.number().int().positive().default(604_800),
 });
 
 export type EnvironmentVariables = z.infer<typeof envSchema>;

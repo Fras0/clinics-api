@@ -5,5 +5,18 @@
   "age": {
     "integer": "Age must be an integer",
     "positive": "Age must be a positive number"
+  },
+  "fullName": {
+    "required": "Full name is required"
+  },
+  "phone": {
+    "required": "Phone number is required"
+  },
+  "password": {
+    "required": "Password is required",
+    "minLength": "Password must be at least 8 characters long"
+  },
+  "renewalToken": {
+    "required": "Renewal token is required"
   }
 }

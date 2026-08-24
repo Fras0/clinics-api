@@ -22,6 +22,10 @@ export interface ApplicationConfiguration {
   readonly redisUrl: string;
   readonly healthProbeTimeoutMs: number;
   readonly gracefulShutdownTimeoutMs: number;
+  readonly authJwtSecret: string;
+  readonly authJwtRenewalSecret: string;
+  readonly authAccessTtlSeconds: number;
+  readonly authRenewalTtlSeconds: number;
 }
 
 /** Injection token for the validated configuration snapshot. */
@@ -35,6 +39,10 @@ function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration
     redisUrl: env.REDIS_URL,
     healthProbeTimeoutMs: env.HEALTH_PROBE_TIMEOUT_MS,
     gracefulShutdownTimeoutMs: env.GRACEFUL_SHUTDOWN_TIMEOUT_MS,
+    authJwtSecret: env.AUTH_JWT_SECRET,
+    authJwtRenewalSecret: env.AUTH_JWT_RENEWAL_SECRET,
+    authAccessTtlSeconds: env.AUTH_ACCESS_TTL_SECONDS,
+    authRenewalTtlSeconds: env.AUTH_RENEWAL_TTL_SECONDS,
   });
 }
 
