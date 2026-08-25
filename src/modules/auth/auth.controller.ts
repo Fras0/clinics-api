@@ -41,4 +41,15 @@ export class AuthController {
   async me(@CurrentAuth() auth: AuthContext) {
     return this.auth.me(auth.userId, auth.sessionId);
   }
+
+  /**
+   * US3: protected by default (NO @Public) — a second sign-out with the now
+   * revoked credential is rejected by the guard's revocation check with the
+   * standard uniform 401 before reaching this handler.
+   */
+  @HttpCode(HttpStatus.OK)
+  @Post('signout')
+  async signOut(@CurrentAuth() auth: AuthContext): Promise<{ signedOut: true }> {
+    return this.auth.signOut(auth);
+  }
 }

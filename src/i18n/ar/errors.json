@@ -6,7 +6,8 @@
     "invalid_credentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
     "renewal_invalid": "تعذّر تجديد جلستك. يرجى تسجيل الدخول مرة أخرى",
     "access_invalid": "جلستك غير صالحة أو منتهية. يرجى تسجيل الدخول مرة أخرى",
-    "replay_detected": "Session lineage revoked due to renewal credential replay"
+    "replay_detected": "Session lineage revoked due to renewal credential replay",
+    "forbidden": "لا تملك الإذن للقيام بهذا الإجراء"
   },
   "users": {
     "email_taken": "يوجد حساب مسجل بهذا البريد الإلكتروني بالفعل",

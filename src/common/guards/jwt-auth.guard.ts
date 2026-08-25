@@ -2,13 +2,16 @@ import {
   CanActivate,
   ExecutionContext,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import type { Role } from '@prisma/client';
 
-import { TokenService } from '../../modules/auth/token.service';
+import { RevocationCheckUnavailableError } from '../../modules/auth/errors';
+import { RevocationRegistryService } from '../../modules/auth/revocation-registry.service';
+import { TokenService, type VerifiedAccessClaims } from '../../modules/auth/token.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 /** Verified access-credential claims attached to protected requests. */
@@ -16,27 +19,39 @@ export interface AuthContext {
   userId: string;
   role: Role;
   sessionId: string;
+  /** Unique per-credential identifier (research D10) — revocation key identity. */
+  jti: string;
+  /** Epoch-seconds expiry of the presented credential (research D10). */
+  exp: number;
 }
 
 interface GuardRequest {
   headers?: Record<string, string | string[] | undefined>;
+  originalUrl?: string;
+  url?: string;
   authContext?: AuthContext;
 }
 
 /**
- * Global bearer-access-credential enforcement (FR-009): every route requires a
- * valid unexpired access credential unless decorated `@Public()`. Verified
- * claims land on `request.authContext`; any failure answers the generic,
- * localized `auth.access_invalid` envelope via the global filter.
+ * Global bearer-access-credential enforcement (FR-004/009): every route
+ * requires a valid unexpired AND unrevoked access credential unless decorated
+ * `@Public()`. After cryptographic verification the credential's `jti` is
+ * checked against the Redis revocation registry; ANY failure — including an
+ * unreachable registry (fail-closed) — answers the same generic localized
+ * `auth.access_invalid` envelope via the global filter. Denial causes are
+ * recorded ONLY in structured server logs (FR-011).
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  private readonly logger = new Logger(JwtAuthGuard.name);
+
   constructor(
     private readonly reflector: Reflector,
     private readonly tokens: TokenService,
+    private readonly revocations: RevocationRegistryService,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -46,22 +61,52 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     const request = context.switchToHttp().getRequest<GuardRequest>();
+    const path = request.originalUrl ?? request.url ?? '/';
     const header = request.headers?.['authorization'];
     const token = typeof header === 'string' ? header.trim() : '';
     if (!token.toLowerCase().startsWith('bearer ')) {
+      this.logger.warn(
+        `event=auth_denied reason=no_credential path=${path} credentialId=none`,
+      );
       throw unauthorized();
     }
+
+    let claims: VerifiedAccessClaims;
     try {
-      const claims = this.tokens.verifyAccess(token.slice('bearer '.length).trim());
-      request.authContext = {
-        userId: claims.sub,
-        role: claims.role,
-        sessionId: claims.sid,
-      };
-      return true;
+      claims = this.tokens.verifyAccess(token.slice('bearer '.length).trim());
     } catch {
+      this.logger.warn(
+        `event=auth_denied reason=invalid_credential path=${path} credentialId=none`,
+      );
       throw unauthorized();
     }
+
+    try {
+      if (await this.revocations.isRevoked(claims.jti)) {
+        this.logger.warn(
+          `event=auth_denied reason=revoked path=${path} credentialId=${claims.jti}`,
+        );
+        throw unauthorized();
+      }
+    } catch (error) {
+      if (!(error instanceof RevocationCheckUnavailableError)) {
+        throw error; // The revoked-denial above must not be swallowed.
+      }
+      // Registry outage ⇒ state unknowable ⇒ deny (never degrade to allow).
+      this.logger.warn(
+        `event=auth_denied reason=revocation_check_unavailable path=${path} credentialId=${claims.jti}`,
+      );
+      throw unauthorized();
+    }
+
+    request.authContext = {
+      userId: claims.sub,
+      role: claims.role,
+      sessionId: claims.sid,
+      jti: claims.jti,
+      exp: claims.exp,
+    };
+    return true;
   }
 }
 

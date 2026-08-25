@@ -7,6 +7,7 @@ import type {
   PasswordHashService,
 } from '../../src/modules/users/password-hash.service';
 import type { SessionRegistryService } from '../../src/modules/auth/session-registry.service';
+import type { RevocationRegistryService } from '../../src/modules/auth/revocation-registry.service';
 import type { TokenService } from '../../src/modules/auth/token.service';
 import type { UsersService } from '../../src/modules/users/users.service';
 import type { ApplicationConfiguration } from '../../src/config/configuration';
@@ -43,6 +44,7 @@ function newAuthService(userRow: UserRow | null) {
     hasher as unknown as PasswordHashService,
     {} as TokenService,
     {} as SessionRegistryService,
+    {} as RevocationRegistryService,
     CONFIG as Pick<ApplicationConfiguration, 'authAccessTtlSeconds' | 'authRenewalTtlSeconds'>,
   );
   return { service, hasher };

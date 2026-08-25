@@ -1,4 +1,4 @@
-export type AuthErrorCategory = 'AUTHENTICATION_ERROR' | 'CONFLICT';
+export type AuthErrorCategory = 'AUTHENTICATION_ERROR' | 'CONFLICT' | 'FORBIDDEN';
 
 /**
  * Typed domain error (constitution I/V): carries the i18n message key resolved
@@ -62,5 +62,32 @@ export class InvalidAccessTokenError extends AuthDomainError {
 
   constructor() {
     super('Your session is invalid or has expired. Please sign in again');
+  }
+}
+
+/**
+ * Distinct authorization failure (FR-009): authenticated but role not among
+ * the declared `@Roles(...)`. Rendered by the global filter as a localized 403
+ * FORBIDDEN envelope that never discloses which roles were required (FR-010).
+ */
+export class ForbiddenAccessError extends AuthDomainError {
+  readonly i18nKey = 'auth.forbidden';
+  readonly httpStatus = 403;
+  readonly errorCategory = 'FORBIDDEN' as const;
+
+  constructor() {
+    super('You do not have permission to perform this action');
+  }
+}
+
+/**
+ * Internal-only signal (contracts/internal-services.md): the revocation lookup
+ * could not be completed. `JwtAuthGuard` converts this into the SAME generic
+ * localized 401 as every other denial — fail-closed, never degrade to allow.
+ */
+export class RevocationCheckUnavailableError extends Error {
+  constructor(message: string, override readonly cause?: unknown) {
+    super(`Revocation check unavailable: ${message}`);
+    this.name = 'RevocationCheckUnavailableError';
   }
 }

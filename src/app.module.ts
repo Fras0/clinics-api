@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
 import { I18nValidationPipe } from './common/pipes/i18n-validation.pipe';
 import { ConfigurationModule } from './config/configuration.module';
 import { parseEnvironment } from './config/env.validation';
@@ -67,9 +68,17 @@ import { UsersModule } from './modules/users/users.module';
     },
     {
       // Secure-by-default: every route requires a valid Bearer access
-      // credential unless the route/controller is marked @Public().
+      // credential unless the route/controller is marked @Public(). Also
+      // consults the revocation registry for each credential's jti.
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    {
+      // Authorization runs strictly AFTER authentication (registration order
+      // is documented enforcement order, research D4): a revoked credential
+      // answers 401 even when a role mismatch would also apply.
+      provide: APP_GUARD,
+      useClass: RolesGuard,
     },
   ],
 })

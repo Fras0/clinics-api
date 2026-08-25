@@ -6,7 +6,8 @@
     "invalid_credentials": "Invalid email or password",
     "renewal_invalid": "Your session could not be renewed. Please sign in again",
     "access_invalid": "Your session is invalid or has expired. Please sign in again",
-    "replay_detected": "Session lineage revoked due to renewal credential replay"
+    "replay_detected": "Session lineage revoked due to renewal credential replay",
+    "forbidden": "You do not have permission to perform this action"
   },
   "users": {
     "email_taken": "An account with this email address already exists",

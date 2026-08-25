@@ -27,9 +27,23 @@ export async function createIntegrationApp(
   env?: Record<string, string>,
 ): Promise<AppTestContext> {
   const infra = await startInfrastructure();
+  const app = await bootAppAgainst(infra, env);
+  return { app, infra };
+}
+
+/**
+ * Boots an INDEPENDENT application instance against EXISTING infrastructure
+ * (separate DI container, separate Prisma pool and Redis connection) — the
+ * in-process equivalent of restarting the API service while stores persist
+ * (FR-006 restart-survival tests).
+ */
+export async function bootAppAgainst(
+  infra: InfrastructureHandles,
+  env?: Record<string, string>,
+): Promise<INestApplication> {
+  // ALWAYS rebind to THIS infra — a previous suite in the same worker may have
+  // left environment variables pointing at already-stopped stores.
   process.env['NODE_ENV'] = process.env['NODE_ENV'] ?? 'test';
-  // ALWAYS rebind to THIS call's containers — a previous suite in the same
-  // worker may have left a DATABASE_URL pointing at already-stopped stores.
   process.env['DATABASE_URL'] = infra.postgres.getConnectionUri();
   process.env['REDIS_URL'] = infra.redis.getConnectionUrl();
   for (const [key, value] of Object.entries(TEST_AUTH_ENV)) {
@@ -45,7 +59,7 @@ export async function createIntegrationApp(
   const app = moduleRef.createNestApplication();
   app.setGlobalPrefix('api/v1', { exclude: ['health'] });
   await app.init();
-  return { app, infra };
+  return app;
 }
 
 export async function destroyIntegrationApp(ctx: AppTestContext | undefined): Promise<void> {

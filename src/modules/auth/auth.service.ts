@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { PrismaClient, Role } from '@prisma/client';
 
 import { APP_CONFIG, type ApplicationConfiguration } from '../../config/configuration';
+import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { EmailTakenError } from '../users/errors';
 import { PasswordHashService } from '../users/password-hash.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -18,6 +19,7 @@ import {
   InvalidRenewalError,
   TokenInvalidError,
 } from './errors';
+import { RevocationRegistryService } from './revocation-registry.service';
 import { SessionRegistryService } from './session-registry.service';
 import { TokenService, type VerifiedRenewalClaims } from './token.service';
 
@@ -38,6 +40,7 @@ export class AuthService {
     @Inject(PrismaService) private readonly db: PrismaClient,    private readonly hasher: PasswordHashService,
     private readonly tokens: TokenService,
     private readonly registry: SessionRegistryService,
+    private readonly revocations: RevocationRegistryService,
     @Inject(APP_CONFIG)
     private readonly config: Pick<
       ApplicationConfiguration,
@@ -190,6 +193,22 @@ export class AuthService {
 
     this.logger.log(`auth renewal success userId=${claims.sub} sessionId=${claims.sid}`);
     return { accessToken, renewalToken: replacementToken };
+  }
+
+  /**
+   * US3 (FR-005): explicit sign-out blocklists ONLY the presented access
+   * credential, for its remaining validity (TTL = floor(exp − now), clamped to
+   * ≥ 1 s; the registry re-clamps at the boundary). The entry lives in Redis,
+   * so it survives API restarts until natural expiry (FR-006). Session
+   * lineage/renewal records are deliberately untouched (spec Assumptions).
+   */
+  async signOut(auth: AuthContext): Promise<{ signedOut: true }> {
+    const ttlSeconds = Math.max(Math.floor(auth.exp - Date.now() / 1000), 1);
+    await this.revocations.revoke(auth.jti, auth.sessionId, ttlSeconds);
+    this.logger.log(
+      `event=session_revoked userId=${auth.userId} sessionId=${auth.sessionId} credentialId=${auth.jti} ttlSeconds=${ttlSeconds}`,
+    );
+    return { signedOut: true };
   }
 
   /**

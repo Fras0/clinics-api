@@ -19,6 +19,7 @@ services:
     image: redis:7
     container_name: clinics-rd
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     ports:
       - '6437:6379'
     healthcheck:

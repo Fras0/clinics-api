@@ -5,18 +5,26 @@ import { UsersModule } from '../users/users.module';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { RevocationRegistryService } from './revocation-registry.service';
 import { SessionRegistryService } from './session-registry.service';
 import { TokenService } from './token.service';
 
 /**
- * Auth feature module (003). TokenService is exported because the globally
+ * Auth feature module (003/004). TokenService is exported because the globally
  * registered JwtAuthGuard depends on it; SessionRegistryService is exported as
- * the shared lineage primitive for later features (e.g. 004 revocation).
+ * the shared lineage primitive; RevocationRegistryService is exported for the
+ * same reason — the global guard consults it on every protected request.
  */
 @Module({
   imports: [JwtModule.register({}), UsersModule],
-  providers: [TokenService, SessionRegistryService, AuthService, AuthController],
-  exports: [TokenService, SessionRegistryService, AuthService],
+  providers: [
+    TokenService,
+    SessionRegistryService,
+    RevocationRegistryService,
+    AuthService,
+    AuthController,
+  ],
+  exports: [TokenService, SessionRegistryService, RevocationRegistryService, AuthService],
   controllers: [AuthController],
 })
 export class AuthModule {}

@@ -10,7 +10,8 @@ export type ErrorCategory =
   | 'NOT_FOUND'
   | 'INTERNAL_SERVER_ERROR'
   | 'AUTHENTICATION_ERROR'
-  | 'CONFLICT';
+  | 'CONFLICT'
+  | 'FORBIDDEN';
 
 const CATEGORY_VALUES: ReadonlySet<string> = new Set<string>([
   'VALIDATION_ERROR',
@@ -18,6 +19,7 @@ const CATEGORY_VALUES: ReadonlySet<string> = new Set<string>([
   'INTERNAL_SERVER_ERROR',
   'AUTHENTICATION_ERROR',
   'CONFLICT',
+  'FORBIDDEN',
 ]);
 
 const UNPARSEABLE_BODY_SIGNATURES: readonly RegExp[] = [
@@ -41,6 +43,7 @@ const FALLBACK_TEXT: Record<string, string> = {
   VALIDATION_ERROR: 'The request could not be validated',
   AUTHENTICATION_ERROR: 'Authentication is required and was not provided or is invalid',
   CONFLICT: 'The request conflicts with the current state of the resource',
+  FORBIDDEN: 'You do not have permission to perform this action',
 };
 
 /**
