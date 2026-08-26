@@ -14,6 +14,28 @@
     "role_invalid": "The provided role is not supported",
     "password_too_short": "Password must be at least 8 characters long",
     "account_suspended": "This account is suspended and cannot be used",
-    "profile_invalid": "The profile details provided for this role are incomplete"
+    "profile_invalid": "The profile details provided for this role are incomplete",
+    "not_found": "User not found."
+  },
+  "clinics": {
+    "not_found": "Clinic not found.",
+    "name_taken": "A clinic with this name already exists.",
+    "user_not_receptionist": "Clinic assignments can only be granted to receptionists."
+  },
+  "scheduling": {
+    "doctor_not_found": "Doctor not found.",
+    "window_overlap": "This working window overlaps an existing one.",
+    "time_off_conflicts_appointments": "Time off cannot be saved while appointments remain booked in this period."
+  },
+  "appointments": {
+    "not_found": "Appointment not found.",
+    "slot_not_bookable": "This time is not available for booking.",
+    "slot_already_booked": "This time slot has already been booked.",
+    "patient_overlap": "You already have an appointment at this time.",
+    "invalid_transition": "This appointment cannot move to the requested state.",
+    "cutoff_passed": "This appointment can no longer be changed online. Please contact the clinic.",
+    "no_show_too_early": "An appointment cannot be marked as a no-show before it ends.",
+    "reschedule_immutable_fields": "Only the time can be rescheduled. Cancel and book again to change doctor or clinic.",
+    "booking_unavailable": "Booking is temporarily unavailable. Please try again shortly."
   }
 }

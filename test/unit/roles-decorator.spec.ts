@@ -1,11 +1,7 @@
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@prisma/client';
 
-import {
-  RoleMetadataError,
-  ROLES_KEY,
-  Roles,
-} from '../../src/common/decorators/roles.decorator';
+import { RoleMetadataError, ROLES_KEY, Roles } from '../../src/common/decorators/roles.decorator';
 
 /**
  * FR-008 (fail-fast): @Roles(...) stores a Role[] under ROLES_KEY for BOTH
@@ -23,10 +19,7 @@ describe('Roles decorator (unit)', () => {
       }
 
       expect(
-        reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
-          Probe.prototype['handler'],
-          Probe,
-        ]),
+        reflector.getAllAndOverride<Role[]>(ROLES_KEY, [Probe.prototype['handler'], Probe]),
       ).toEqual(['ADMIN', 'DOCTOR']);
     });
 
@@ -56,7 +49,7 @@ describe('Roles decorator (unit)', () => {
   });
 
   describe('eager validation (FR-008)', () => {
-    it.each(['NO_SUCH_ROLE', 'admin', 'SUPERUSER'])( 
+    it.each(['NO_SUCH_ROLE', 'admin', 'SUPERUSER'])(
       'throws RoleMetadataError when decorating with the undefined role %s',
       (bogus) => {
         const badRole = bogus as unknown as Role;

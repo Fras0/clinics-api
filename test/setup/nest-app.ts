@@ -1,11 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import {
-  startInfrastructure,
-  stopInfrastructure,
-  type InfrastructureHandles,
-} from './containers';
+import { startInfrastructure, stopInfrastructure, type InfrastructureHandles } from './containers';
 
 export interface AppTestContext {
   app: INestApplication;
@@ -23,9 +19,7 @@ const TEST_AUTH_ENV: Readonly<Record<string, string>> = {
  * AppModule is imported dynamically AFTER environment variables are set because
  * it eagerly validates the environment at import time (FR-001).
  */
-export async function createIntegrationApp(
-  env?: Record<string, string>,
-): Promise<AppTestContext> {
+export async function createIntegrationApp(env?: Record<string, string>): Promise<AppTestContext> {
   const infra = await startInfrastructure();
   const app = await bootAppAgainst(infra, env);
   return { app, infra };

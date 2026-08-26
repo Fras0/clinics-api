@@ -6,6 +6,8 @@ const common = {
 } as const;
 
 export default {
+  // ioredis reconnect timers can survive Nest teardown after fail-closed Redis stops.
+  forceExit: true,
   projects: [
     {
       ...common,

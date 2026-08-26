@@ -75,18 +75,14 @@ describe('RolesGuard (unit)', () => {
   });
 
   it('allows ANY populated AuthContext when no role metadata is declared', () => {
-    expect(guard.canActivate(createContext(undefined, authContext({ role: 'DOCTOR' })))).toBe(
-      true,
-    );
+    expect(guard.canActivate(createContext(undefined, authContext({ role: 'DOCTOR' })))).toBe(true);
     expect(guard.canActivate(createContext(undefined, authContext({ role: 'PATIENT' })))).toBe(
       true,
     );
   });
 
   it('allows when the declared set is EMPTY', () => {
-    expect(
-      guard.canActivate(createContext([], authContext({ role: 'RECEPTIONIST' }))),
-    ).toBe(true);
+    expect(guard.canActivate(createContext([], authContext({ role: 'RECEPTIONIST' })))).toBe(true);
   });
 
   it('allows a caller whose role IS in the declared set', () => {
@@ -120,9 +116,7 @@ describe('RolesGuard (unit)', () => {
   it('never reads headers or tokens — only the populated AuthContext', () => {
     // No `headers` property exists anywhere on this request; a permitted role
     // must pass purely on claims already attached by JwtAuthGuard.
-    expect(guard.canActivate(createContext(['ADMIN'], authContext({ role: 'ADMIN' })))).toBe(
-      true,
-    );
+    expect(guard.canActivate(createContext(['ADMIN'], authContext({ role: 'ADMIN' })))).toBe(true);
   });
 
   it('emits event=authz_forbidden with userId, role, requiredCount and path on denial', () => {

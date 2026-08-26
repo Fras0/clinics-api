@@ -3,9 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { AuthService } from '../../src/modules/auth/auth.service';
 import { InvalidCredentialsError } from '../../src/modules/auth/errors';
 import { DUMMY_BCRYPT_HASH } from '../../src/modules/auth/auth.constants';
-import type {
-  PasswordHashService,
-} from '../../src/modules/users/password-hash.service';
+import type { PasswordHashService } from '../../src/modules/users/password-hash.service';
 import type { SessionRegistryService } from '../../src/modules/auth/session-registry.service';
 import type { RevocationRegistryService } from '../../src/modules/auth/revocation-registry.service';
 import type { TokenService } from '../../src/modules/auth/token.service';

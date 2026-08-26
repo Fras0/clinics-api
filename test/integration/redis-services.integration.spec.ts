@@ -55,9 +55,7 @@ describe('cache & distributed lock services (integration)', () => {
   it('grants exactly one of many simultaneous contenders an immediate win (US4-3 / SC-004)', async () => {
     const contenders = 10;
     const results = await Promise.all(
-      Array.from({ length: contenders }, () =>
-        locks.acquire('us4:contended', { ttlMs: 5_000 }),
-      ),
+      Array.from({ length: contenders }, () => locks.acquire('us4:contended', { ttlMs: 5_000 })),
     );
     const winners = results.filter((r) => r.acquired);
     const losers = results.filter((r) => !r.acquired);

@@ -11,10 +11,13 @@ import { I18nValidationPipe } from './common/pipes/i18n-validation.pipe';
 import { ConfigurationModule } from './config/configuration.module';
 import { parseEnvironment } from './config/env.validation';
 import { AuthModule } from './modules/auth/auth.module';
+import { AppointmentsModule } from './modules/appointments/appointments.module';
+import { ClinicsModule } from './modules/clinics/clinics.module';
 import { DemoModule } from './modules/demo/demo.module';
 import { HealthModule } from './modules/health/health.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { RedisModule } from './modules/redis/redis.module';
+import { SchedulingModule } from './modules/scheduling/scheduling.module';
 import { UsersModule } from './modules/users/users.module';
 
 /**
@@ -51,6 +54,9 @@ import { UsersModule } from './modules/users/users.module';
     PrismaModule,
     UsersModule,
     AuthModule,
+    ClinicsModule,
+    SchedulingModule,
+    AppointmentsModule,
     HealthModule,
     // Demo validating routes exist only outside production (T029).
     ...(process.env['NODE_ENV'] === 'production' ? [] : [DemoModule]),

@@ -86,7 +86,10 @@ export class ForbiddenAccessError extends AuthDomainError {
  * localized 401 as every other denial — fail-closed, never degrade to allow.
  */
 export class RevocationCheckUnavailableError extends Error {
-  constructor(message: string, override readonly cause?: unknown) {
+  constructor(
+    message: string,
+    override readonly cause?: unknown,
+  ) {
     super(`Revocation check unavailable: ${message}`);
     this.name = 'RevocationCheckUnavailableError';
   }

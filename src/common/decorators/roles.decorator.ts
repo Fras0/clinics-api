@@ -17,7 +17,9 @@ const DEFINED_ROLES: ReadonlySet<string> = new Set<string>([
  */
 export class RoleMetadataError extends Error {
   constructor(role: string) {
-    super(`@Roles() received an undefined role "${role}" — expected ADMIN | DOCTOR | RECEPTIONIST | PATIENT`);
+    super(
+      `@Roles() received an undefined role "${role}" — expected ADMIN | DOCTOR | RECEPTIONIST | PATIENT`,
+    );
     this.name = 'RoleMetadataError';
   }
 }
@@ -34,8 +36,7 @@ function assertDefinedRole(role: Role): void {
  * enum so a typo or dynamic mis-reference fails at startup/deployment rather
  * than silently failing open at first request.
  */
-export const Roles =
-  (...roles: Role[]): MethodDecorator & ClassDecorator =>
+export const Roles = (...roles: Role[]): MethodDecorator & ClassDecorator =>
   ((target: object, key?: symbol | string, descriptor?: unknown) => {
     for (const role of roles) {
       assertDefinedRole(role);
@@ -44,9 +45,5 @@ export const Roles =
     if (descriptor === undefined && typeof target === 'function') {
       return store(target as () => void); // Class-target application.
     }
-    return store(
-      target,
-      key as string | symbol,
-      descriptor as TypedPropertyDescriptor<unknown>,
-    ); // Method-target application.
+    return store(target, key as string | symbol, descriptor as TypedPropertyDescriptor<unknown>); // Method-target application.
   }) as unknown as MethodDecorator & ClassDecorator;

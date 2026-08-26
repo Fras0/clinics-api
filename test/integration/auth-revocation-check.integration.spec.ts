@@ -148,8 +148,7 @@ describe('auth revocation check — deny-by-default registry enforcement (integr
     const denialLines = loggedLines(capturedLogs, 'event=auth_denied reason=revoked');
     expect(
       denialLines.some(
-        (line) =>
-          line.includes(`credentialId=${jti}`) && line.includes('path=/api/v1/auth/me'),
+        (line) => line.includes(`credentialId=${jti}`) && line.includes('path=/api/v1/auth/me'),
       ),
     ).toBe(true);
   });

@@ -169,10 +169,7 @@ describe('auth signout — immediate revocation (integration)', () => {
     expect(stableRejection(secondSignOut.body)).toEqual(stableRejection(noCredential.body));
 
     // SC-007 security-event trail:
-    const revokedLines = loggedLines(
-      capturedLogs,
-      'event=session_revoked',
-    );
+    const revokedLines = loggedLines(capturedLogs, 'event=session_revoked');
     expect(revokedLines.length).toBeGreaterThan(0);
     const line = revokedLines[0] ?? '';
     expect(line).toContain(`userId=${String(claims['sub'])}`);
@@ -184,9 +181,7 @@ describe('auth signout — immediate revocation (integration)', () => {
     expect(loggedTtl).toBeGreaterThanOrEqual(1);
     expect(loggedTtl).toBeLessThanOrEqual(Math.max(remainingValidity, 1));
 
-    expect(
-      loggedLines(capturedLogs, 'event=auth_denied reason=revoked').length,
-    ).toBeGreaterThan(0);
+    expect(loggedLines(capturedLogs, 'event=auth_denied reason=revoked').length).toBeGreaterThan(0);
 
     // Entry TTL bounded by natural expiry and auto-purgeable:
     const redis = app.get(REDIS_CLIENT);

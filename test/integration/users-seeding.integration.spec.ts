@@ -1,11 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
-import {
-  SeedConfigurationError,
-  runSeed,
-  type SeedConfig,
-} from '../../prisma/seed';
+import { SeedConfigurationError, runSeed, type SeedConfig } from '../../prisma/seed';
 import {
   startInfrastructure,
   stopInfrastructure,
@@ -55,6 +51,12 @@ describe('repeatable environment seeding (integration)', () => {
   });
 
   beforeEach(async () => {
+    await client.appointmentEvent.deleteMany();
+    await client.appointment.deleteMany();
+    await client.doctorWorkingWindow.deleteMany();
+    await client.doctorTimeOff.deleteMany();
+    await client.receptionistClinicAssignment.deleteMany();
+    await client.clinic.deleteMany();
     await client.patientProfile.deleteMany();
     await client.doctorProfile.deleteMany();
     await client.user.deleteMany();
@@ -63,9 +65,10 @@ describe('repeatable environment seeding (integration)', () => {
   it('seeds an administrator plus non-production test accounts on a fresh environment', async () => {
     const result = await runSeed(baseConfig(), client);
 
-    expect(result.created).toBe(4);
+    // 4 accounts + sample clinic + doctor Monday window
+    expect(result.created).toBe(6);
     expect(result.existing).toBe(0);
-    expect(result.lines.filter((l) => l.endsWith('created'))).toHaveLength(4);
+    expect(result.lines.filter((l) => l.endsWith('created'))).toHaveLength(6);
 
     const users = await client.user.findMany({
       include: { patientProfile: true, doctorProfile: true },
@@ -88,6 +91,16 @@ describe('repeatable environment seeding (integration)', () => {
     const patient = users.find((u) => u.role === 'PATIENT')!;
     expect(patient.email).toBe('patient@clinics.local');
     expect(patient.patientProfile?.phone).toBeTruthy();
+
+    const clinic = await client.clinic.findUnique({
+      where: { name: 'Seed Maadi Physio Center' },
+    });
+    expect(clinic?.timezone).toBe('Africa/Cairo');
+    expect(
+      await client.doctorWorkingWindow.count({
+        where: { doctorId: doctor.id, clinicId: clinic!.id, weekday: 'MONDAY' },
+      }),
+    ).toBe(1);
   });
 
   it('is idempotent: the second run creates nothing and mutates nothing (FR-009, SC-003)', async () => {
@@ -100,7 +113,7 @@ describe('repeatable environment seeding (integration)', () => {
     const second = await runSeed(baseConfig(), client);
 
     expect(second.created).toBe(0);
-    expect(second.existing).toBe(4);
+    expect(second.existing).toBe(6);
     expect(second.lines.every((l) => l.endsWith('exists'))).toBe(true);
     const after = await client.user.findMany({
       orderBy: { email: 'asc' },
@@ -118,12 +131,12 @@ describe('repeatable environment seeding (integration)', () => {
   });
 
   it('fails loudly before any write when administrator configuration is incomplete', async () => {
-    await expect(
-      runSeed(baseConfig({ adminEmail: '' }), client),
-    ).rejects.toThrow(SeedConfigurationError);
-    await expect(
-      runSeed(baseConfig({ adminPassword: 'short' }), client),
-    ).rejects.toThrow(SeedConfigurationError);
+    await expect(runSeed(baseConfig({ adminEmail: '' }), client)).rejects.toThrow(
+      SeedConfigurationError,
+    );
+    await expect(runSeed(baseConfig({ adminPassword: 'short' }), client)).rejects.toThrow(
+      SeedConfigurationError,
+    );
     expect(await client.user.count()).toBe(0);
   });
 });

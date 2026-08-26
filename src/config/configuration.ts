@@ -26,6 +26,10 @@ export interface ApplicationConfiguration {
   readonly authJwtRenewalSecret: string;
   readonly authAccessTtlSeconds: number;
   readonly authRenewalTtlSeconds: number;
+  readonly appointmentBookingHorizonDays: number;
+  readonly appointmentPatientCancelCutoffMinutes: number;
+  readonly appointmentSlotLockTtlMs: number;
+  readonly appointmentListMaxPageSize: number;
 }
 
 /** Injection token for the validated configuration snapshot. */
@@ -43,6 +47,10 @@ function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration
     authJwtRenewalSecret: env.AUTH_JWT_RENEWAL_SECRET,
     authAccessTtlSeconds: env.AUTH_ACCESS_TTL_SECONDS,
     authRenewalTtlSeconds: env.AUTH_RENEWAL_TTL_SECONDS,
+    appointmentBookingHorizonDays: env.APPOINTMENT_BOOKING_HORIZON_DAYS,
+    appointmentPatientCancelCutoffMinutes: env.APPOINTMENT_PATIENT_CANCEL_CUTOFF_MINUTES,
+    appointmentSlotLockTtlMs: env.APPOINTMENT_SLOT_LOCK_TTL_MS,
+    appointmentListMaxPageSize: env.APPOINTMENT_LIST_MAX_PAGE_SIZE,
   });
 }
 

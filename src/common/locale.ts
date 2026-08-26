@@ -13,7 +13,9 @@ export function resolveRequestLocale(req: LocaleRequestLike): Locale {
   const headers = req.headers ?? {};
   const custom = headers['x-custom-lang'];
   const accept = headers['accept-language'];
-  const raw = Array.isArray(custom) ? custom[0] : (custom ?? (Array.isArray(accept) ? accept[0] : accept));
+  const raw = Array.isArray(custom)
+    ? custom[0]
+    : (custom ?? (Array.isArray(accept) ? accept[0] : accept));
   if (typeof raw !== 'string' || raw.length === 0) {
     return 'en';
   }

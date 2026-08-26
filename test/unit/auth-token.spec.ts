@@ -117,8 +117,12 @@ describe('TokenService (unit)', () => {
       const [header, body, signature] = token.split('.');
       expect(header).toBeDefined();
       expect(body).toBeDefined();
-      const flipped = signature ? `${signature.slice(0, -1)}${signature.endsWith('A') ? 'B' : 'A'}` : 'x';
-      expect(() => service.verifyRenewal(`${header}.${body}.${flipped}`)).toThrow(TokenInvalidError);
+      const flipped = signature
+        ? `${signature.slice(0, -1)}${signature.endsWith('A') ? 'B' : 'A'}`
+        : 'x';
+      expect(() => service.verifyRenewal(`${header}.${body}.${flipped}`)).toThrow(
+        TokenInvalidError,
+      );
     });
 
     it('rejects expired proofs', () => {

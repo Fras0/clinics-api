@@ -52,10 +52,7 @@ export class UsersService {
     }
     const role = input.role;
 
-    if (
-      typeof input.password !== 'string' ||
-      input.password.length < MIN_PASSWORD_LENGTH
-    ) {
+    if (typeof input.password !== 'string' || input.password.length < MIN_PASSWORD_LENGTH) {
       throw new PasswordPolicyError();
     }
 
