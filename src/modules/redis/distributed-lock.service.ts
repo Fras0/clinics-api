@@ -2,11 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type Redis from 'ioredis';
 
-import {
-  CacheInvalidTtlError,
-  CacheStoreUnavailableError,
-  isConnectivityFailure,
-} from './errors';
+import { CacheInvalidTtlError, CacheStoreUnavailableError, isConnectivityFailure } from './errors';
 import { REDIS_CLIENT } from './redis.service';
 
 export interface AcquireResult {
@@ -75,13 +71,7 @@ export class DistributedLockService {
     const holderToken = generateHolderToken();
     let setResult: string | null;
     try {
-      setResult = await this.client.set(
-        buildLockKey(name),
-        holderToken,
-        'PX',
-        ttlMs,
-        'NX',
-      );
+      setResult = await this.client.set(buildLockKey(name), holderToken, 'PX', ttlMs, 'NX');
     } catch (err) {
       throw this.mapFailure(err);
     }
@@ -94,12 +84,7 @@ export class DistributedLockService {
     }
     let deleted: unknown;
     try {
-      deleted = await this.client.eval(
-        RELEASE_IF_OWNER_SCRIPT,
-        1,
-        buildLockKey(name),
-        holderToken,
-      );
+      deleted = await this.client.eval(RELEASE_IF_OWNER_SCRIPT, 1, buildLockKey(name), holderToken);
     } catch (err) {
       throw this.mapFailure(err);
     }

@@ -65,9 +65,7 @@ export class JwtAuthGuard implements CanActivate {
     const header = request.headers?.['authorization'];
     const token = typeof header === 'string' ? header.trim() : '';
     if (!token.toLowerCase().startsWith('bearer ')) {
-      this.logger.warn(
-        `event=auth_denied reason=no_credential path=${path} credentialId=none`,
-      );
+      this.logger.warn(`event=auth_denied reason=no_credential path=${path} credentialId=none`);
       throw unauthorized();
     }
 

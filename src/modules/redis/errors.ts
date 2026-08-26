@@ -26,6 +26,8 @@ const CONNECTIVITY_SIGNATURES: readonly RegExp[] = [
   /econnrefused/i,
   /econnreset/i,
   /etimedout/i,
+  /command timed out/i,
+  /timed out/i,
 ];
 
 /** True when the underlying cause looks like store unavailability (not caller misuse). */

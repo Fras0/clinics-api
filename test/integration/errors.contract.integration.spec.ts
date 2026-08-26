@@ -115,9 +115,7 @@ describe('uniform error envelope (integration)', () => {
   });
 
   it('masks unexpected internal faults with a generic localized message and zero leakage (US3-4/FR-021)', async () => {
-    const res = await request(ctx.app.getHttpServer())
-      .get(FAULT_PATH)
-      .set('Accept-Language', 'en');
+    const res = await request(ctx.app.getHttpServer()).get(FAULT_PATH).set('Accept-Language', 'en');
 
     expect(res.status).toBe(500);
     expectEnvelopeShape(res.body, FAULT_PATH);

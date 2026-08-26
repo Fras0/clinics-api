@@ -1,0 +1,51 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+
+import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
+import type { AuthContext } from '../../common/guards/jwt-auth.guard';
+import { ClinicsService } from './clinics.service';
+import { CreateClinicDto } from './dto/create-clinic.dto';
+import { ListClinicsQueryDto } from './dto/list-clinics.query-dto';
+import { UpdateClinicDto } from './dto/update-clinic.dto';
+
+@Controller('clinics')
+export class ClinicsController {
+  constructor(private readonly clinics: ClinicsService) {}
+
+  @Roles('ADMIN')
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  create(@Body() dto: CreateClinicDto, @CurrentAuth() auth: AuthContext) {
+    return this.clinics.create(dto, auth);
+  }
+
+  @Get()
+  list(@Query() query: ListClinicsQueryDto) {
+    return this.clinics.list(query);
+  }
+
+  @Get(':clinicId')
+  getById(@Param('clinicId', new ParseUUIDPipe({ version: '4' })) clinicId: string) {
+    return this.clinics.getById(clinicId);
+  }
+
+  @Roles('ADMIN')
+  @Patch(':clinicId')
+  update(
+    @Param('clinicId', new ParseUUIDPipe({ version: '4' })) clinicId: string,
+    @Body() dto: UpdateClinicDto,
+  ) {
+    return this.clinics.update(clinicId, dto);
+  }
+}

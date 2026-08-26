@@ -18,5 +18,41 @@
   },
   "renewalToken": {
     "required": "Renewal token is required"
+  },
+  "clinic": {
+    "name": "Clinic name must be between 2 and 160 characters",
+    "addressLine": "Clinic address must be between 3 and 255 characters",
+    "phone": "Clinic phone number is required",
+    "timezone": "Timezone must be a valid IANA identifier"
+  },
+  "clinicIds": {
+    "invalid": "Each clinic id must be a valid UUID"
+  },
+  "schedule": {
+    "weekday": "Weekday must be a valid day of the week",
+    "start_before_end": "Window start must be before window end",
+    "minute_range": "Minutes must fall within a single local day",
+    "slot_minutes": "Slot length must be between 5 and 240 minutes"
+  },
+  "timeOff": {
+    "start_before_end": "Time-off start must be before time-off end",
+    "reason_length": "Time-off reason must be at most 500 characters"
+  },
+  "date": {
+    "format": "Date must be in YYYY-MM-DD format",
+    "past": "Date must not be in the past",
+    "beyond_horizon": "Date is beyond the booking horizon"
+  },
+  "pagination": {
+    "page_min": "Page must be at least 1",
+    "page_size_min": "Page size must be at least 1",
+    "page_size_max": "Page size must not exceed 100"
+  },
+  "appointment": {
+    "starts_at": "Appointment start time must be a valid ISO datetime",
+    "patient_required": "Patient id is required",
+    "reason_required": "A reason between 1 and 500 characters is required",
+    "status": "Status must be IN_PROGRESS, COMPLETED, or NO_SHOW",
+    "date_range_required": "from and to date parameters are required"
   }
 }

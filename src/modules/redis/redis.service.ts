@@ -31,6 +31,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.client = new Redis(config.redisUrl, {
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
+      // Bound hangs when the store is paused/partitioned so booking can fail closed (FR-032).
+      commandTimeout: Math.max(1_000, config.healthProbeTimeoutMs),
       lazyConnect: false,
       retryStrategy: (times: number) =>
         Math.min(BASE_RETRY_DELAY_MS * 2 ** times, MAX_RETRY_DELAY_MS),
@@ -77,11 +79,25 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     if (this.client.status === 'end') {
       return;
     }
+    // Stop reconnect storms (e.g. after a fail-closed container stop in tests).
+    this.client.options.retryStrategy = () => null;
     try {
-      await this.client.quit();
-      this.logger.log('Redis connection closed cleanly');
+      await Promise.race([
+        this.client.quit(),
+        new Promise<void>((resolve) => {
+          const timer = setTimeout(() => resolve(), 2_000);
+          timer.unref();
+        }),
+      ]);
     } catch (err) {
       this.logger.warn(`Redis shutdown: ${String(err instanceof Error ? err.message : err)}`);
+    } finally {
+      try {
+        this.client.disconnect();
+      } catch {
+        // ignore
+      }
+      this.logger.log('Redis connection closed');
     }
   }
 }
@@ -154,9 +170,7 @@ export class CacheService {
         throw err;
       }
       if (isConnectivityFailure(err) || this.client.status !== 'ready') {
-        throw new CacheStoreUnavailableError(
-          err instanceof Error ? err.message : String(err),
-        );
+        throw new CacheStoreUnavailableError(err instanceof Error ? err.message : String(err));
       }
       throw err as Error;
     }

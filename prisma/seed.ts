@@ -20,11 +20,12 @@ export interface SeedResult {
 export class SeedConfigurationError extends Error {}
 
 const DEFAULT_TEST_ACCOUNTS_PASSWORD = 'SeedTest#2026!';
-const TEST_ACCOUNTS: ReadonlyArray<{ email: string; role: 'DOCTOR' | 'RECEPTIONIST' | 'PATIENT' }> = [
-  { email: 'doctor@clinics.local', role: 'DOCTOR' },
-  { email: 'receptionist@clinics.local', role: 'RECEPTIONIST' },
-  { email: 'patient@clinics.local', role: 'PATIENT' },
-];
+const TEST_ACCOUNTS: ReadonlyArray<{ email: string; role: 'DOCTOR' | 'RECEPTIONIST' | 'PATIENT' }> =
+  [
+    { email: 'doctor@clinics.local', role: 'DOCTOR' },
+    { email: 'receptionist@clinics.local', role: 'RECEPTIONIST' },
+    { email: 'patient@clinics.local', role: 'PATIENT' },
+  ];
 
 function assertValidConfig(config: SeedConfig): void {
   const problems: string[] = [];
@@ -99,6 +100,56 @@ export async function runSeed(config: SeedConfig, client: PrismaClient): Promise
       );
       created += 1;
       lines.push(`${account.email} ${account.role} created`);
+    }
+
+    if (config.nodeEnv !== 'production') {
+      const doctor = await tx.user.findUnique({
+        where: { email: 'doctor@clinics.local' },
+      });
+      if (doctor) {
+        let clinic = await tx.clinic.findUnique({ where: { name: 'Seed Maadi Physio Center' } });
+        if (!clinic) {
+          clinic = await tx.clinic.create({
+            data: {
+              name: 'Seed Maadi Physio Center',
+              addressLine: '12 Nile St, Maadi',
+              phone: '+201000000001',
+              timezone: 'Africa/Cairo',
+            },
+          });
+          created += 1;
+          lines.push(`clinic ${clinic.name} created`);
+        } else {
+          existing += 1;
+          lines.push(`clinic ${clinic.name} exists`);
+        }
+
+        const existingWindow = await tx.doctorWorkingWindow.findFirst({
+          where: {
+            doctorId: doctor.id,
+            clinicId: clinic.id,
+            weekday: 'MONDAY',
+            startMinute: 540,
+          },
+        });
+        if (!existingWindow) {
+          await tx.doctorWorkingWindow.create({
+            data: {
+              doctorId: doctor.id,
+              clinicId: clinic.id,
+              weekday: 'MONDAY',
+              startMinute: 540,
+              endMinute: 780,
+              slotMinutes: 30,
+            },
+          });
+          created += 1;
+          lines.push('doctor Monday window 09:00–13:00 created');
+        } else {
+          existing += 1;
+          lines.push('doctor Monday window exists');
+        }
+      }
     }
 
     return { created, existing, lines };

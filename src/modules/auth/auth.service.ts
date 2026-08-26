@@ -37,7 +37,8 @@ export class AuthService {
 
   constructor(
     private readonly users: UsersService,
-    @Inject(PrismaService) private readonly db: PrismaClient,    private readonly hasher: PasswordHashService,
+    @Inject(PrismaService) private readonly db: PrismaClient,
+    private readonly hasher: PasswordHashService,
     private readonly tokens: TokenService,
     private readonly registry: SessionRegistryService,
     private readonly revocations: RevocationRegistryService,
@@ -107,7 +108,10 @@ export class AuthService {
    * US2: identity resolution for GET /auth/me — verified claims are re-checked
    * against the database so deleted identities fail closed.
    */
-  async me(userIdFromClaims: string, sessionId: string): Promise<{
+  async me(
+    userIdFromClaims: string,
+    sessionId: string,
+  ): Promise<{
     id: string;
     email: string;
     role: Role;

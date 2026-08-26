@@ -150,8 +150,9 @@ describe('POST /auth/renew — rotation, replay defense (integration)', () => {
         expect(res.body.message).toBe(GENERIC_FAILURE);
       });
 
-    expect(warnSpy.mock.calls.some(([entry]) => String(entry).includes('auth.replay_detected')))
-      .toBe(true);
+    expect(
+      warnSpy.mock.calls.some(([entry]) => String(entry).includes('auth.replay_detected')),
+    ).toBe(true);
 
     await request(app.getHttpServer())
       .post(LOGIN_URL)

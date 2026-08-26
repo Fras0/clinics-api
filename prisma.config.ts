@@ -1,6 +1,11 @@
 import path from 'node:path';
+import { config as loadEnv } from 'dotenv';
 import { defineConfig } from 'prisma/config';
 import { PrismaPg } from '@prisma/adapter-pg';
+
+// Prisma CLI does not inject .env into process.env for prisma.config.ts;
+// load it here so `npm run db:migrate` picks up DATABASE_URL.
+loadEnv({ path: path.join(__dirname, '.env') });
 
 /**
  * Prisma 7 configuration. Connection URLs live here (not in schema.prisma).

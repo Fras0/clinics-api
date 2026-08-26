@@ -63,7 +63,10 @@ export class TokenService {
   ) {}
 
   signAccessToken(claims: AccessClaims, ttlSeconds: number): string {
-    return this.jwt.sign({ ...claims }, { secret: this.config.authJwtSecret, expiresIn: ttlSeconds });
+    return this.jwt.sign(
+      { ...claims },
+      { secret: this.config.authJwtSecret, expiresIn: ttlSeconds },
+    );
   }
 
   signRenewalToken(claims: RenewalClaims, ttlSeconds: number): string {

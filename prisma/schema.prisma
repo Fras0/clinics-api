@@ -24,6 +24,31 @@ enum CredentialStatus {
   REVOKED
 }
 
+enum Weekday {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum AppointmentEventType {
+  BOOKED
+  RESCHEDULED
+  CANCELLED
+  STATUS_CHANGED
+}
+
 model User {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email        String        @unique
@@ -36,8 +61,17 @@ model User {
   patientProfile PatientProfile?
   doctorProfile  DoctorProfile?
 
-  authSessions        AuthSession[]
-  renewalCredentials  RenewalCredential[]
+  authSessions       AuthSession[]
+  renewalCredentials RenewalCredential[]
+
+  workingWindows              DoctorWorkingWindow[]          @relation("DoctorWindows")
+  timeOffEntries              DoctorTimeOff[]                @relation("DoctorTimeOff")
+  receptionistAssignments     ReceptionistClinicAssignment[] @relation("ReceptionistAssignments")
+  receptionistAssignedBy      ReceptionistClinicAssignment[] @relation("AssignmentActor")
+  appointmentsAsPatient       Appointment[]                  @relation("AppointmentPatient")
+  appointmentsAsDoctor        Appointment[]                  @relation("AppointmentDoctor")
+  appointmentsBooked          Appointment[]                  @relation("AppointmentBookedBy")
+  appointmentEventsAsActor    AppointmentEvent[]             @relation("AppointmentEventActor")
 }
 
 model PatientProfile {
@@ -89,4 +123,113 @@ model RenewalCredential {
 
   @@index([expiresAt])
   @@index([sessionId])
+}
+
+model Clinic {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  addressLine String
+  phone       String
+  timezone    String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workingWindows          DoctorWorkingWindow[]
+  appointments            Appointment[]
+  receptionistAssignments ReceptionistClinicAssignment[]
+
+  @@unique([name])
+  @@index([isActive])
+}
+
+model DoctorWorkingWindow {
+  id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  doctorId    String  @db.Uuid
+  clinicId    String  @db.Uuid
+  weekday     Weekday
+  startMinute Int
+  endMinute   Int
+  slotMinutes Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  doctor User   @relation("DoctorWindows", fields: [doctorId], references: [id], onDelete: Cascade)
+  clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, clinicId, weekday, startMinute])
+  @@index([doctorId, weekday])
+  @@index([clinicId])
+}
+
+model DoctorTimeOff {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  doctorId  String   @db.Uuid
+  startsAt  DateTime
+  endsAt    DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+
+  doctor User @relation("DoctorTimeOff", fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, startsAt])
+  @@index([doctorId, endsAt])
+}
+
+model ReceptionistClinicAssignment {
+  userId       String   @db.Uuid
+  clinicId     String   @db.Uuid
+  assignedAt   DateTime @default(now())
+  assignedById String   @db.Uuid
+
+  user       User   @relation("ReceptionistAssignments", fields: [userId], references: [id], onDelete: Cascade)
+  clinic     Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  assignedBy User   @relation("AssignmentActor", fields: [assignedById], references: [id], onDelete: Cascade)
+
+  @@id([userId, clinicId])
+  @@index([clinicId])
+}
+
+model Appointment {
+  id                 String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  patientId          String            @db.Uuid
+  doctorId           String            @db.Uuid
+  clinicId           String            @db.Uuid
+  startsAt           DateTime
+  endsAt             DateTime
+  status             AppointmentStatus @default(SCHEDULED)
+  cancellationReason String?
+  bookedById         String            @db.Uuid
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  patient  User   @relation("AppointmentPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  doctor   User   @relation("AppointmentDoctor", fields: [doctorId], references: [id], onDelete: Cascade)
+  bookedBy User   @relation("AppointmentBookedBy", fields: [bookedById], references: [id], onDelete: Cascade)
+  clinic   Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  events   AppointmentEvent[]
+
+  @@index([doctorId, startsAt])
+  @@index([patientId, startsAt])
+  @@index([clinicId, startsAt])
+  @@index([status])
+}
+
+model AppointmentEvent {
+  id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId String                @db.Uuid
+  type          AppointmentEventType
+  actorId       String                @db.Uuid
+  actorRole     Role
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus
+  fromStartsAt  DateTime?
+  toStartsAt    DateTime?
+  reason        String?
+  occurredAt    DateTime              @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  actor       User        @relation("AppointmentEventActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([appointmentId, occurredAt])
 }

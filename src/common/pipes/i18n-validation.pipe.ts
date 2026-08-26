@@ -1,4 +1,10 @@
-import { BadRequestException, HttpStatus, Injectable, ValidationError, ValidationPipe } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpStatus,
+  Injectable,
+  ValidationError,
+  ValidationPipe,
+} from '@nestjs/common';
 import { I18nService } from 'nestjs-i18n';
 import { Observable } from 'rxjs';
 
@@ -15,8 +21,7 @@ export class I18nValidationPipe extends ValidationPipe {
     super({
       transform: true,
       whitelist: true,
-      exceptionFactory: (errors: ValidationError[]) =>
-        this.buildLocalizedException(errors),
+      exceptionFactory: (errors: ValidationError[]) => this.buildLocalizedException(errors),
     });
   }
 
@@ -32,8 +37,7 @@ export class I18nValidationPipe extends ValidationPipe {
   private async collectMessages(errors: ValidationError[], prefix = ''): Promise<string[]> {
     const messages: string[] = [];
     for (const error of errors) {
-      const propertyPath =
-        prefix.length > 0 ? `${prefix}.${error.property}` : error.property;
+      const propertyPath = prefix.length > 0 ? `${prefix}.${error.property}` : error.property;
       if (error.constraints) {
         for (const key of Object.keys(error.constraints)) {
           const catalogKey = error.constraints[key] ?? '';
@@ -50,13 +54,10 @@ export class I18nValidationPipe extends ValidationPipe {
   private async translateConstraint(catalogKey: string): Promise<string> {
     try {
       const result = this.i18n.translate(catalogKey) as
-        | string
-        | Promise<string>
-        | Observable<string>;
+        string | Promise<string> | Observable<string>;
       // Language is resolved per request by the registered HeaderResolver chain;
       // translate() without explicit lang uses it.
-      const text =
-        result instanceof Observable ? await this.firstValue(result) : await result;
+      const text = result instanceof Observable ? await this.firstValue(result) : await result;
       if (typeof text === 'string' && text.length > 0 && text !== catalogKey) {
         return text;
       }

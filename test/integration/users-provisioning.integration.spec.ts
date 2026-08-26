@@ -108,14 +108,9 @@ describe('account provisioning against PostgreSQL (integration)', () => {
         profile: { fullName: 'Race Test', phone: '+1234567890' },
       });
 
-    const results = await Promise.allSettled([
-      attempt('Race@Test.com'),
-      attempt('race@test.com'),
-    ]);
+    const results = await Promise.allSettled([attempt('Race@Test.com'), attempt('race@test.com')]);
     const fulfilled = results.filter((r) => r.status === 'fulfilled');
-    const rejected = results.filter(
-      (r): r is PromiseRejectedResult => r.status === 'rejected',
-    );
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
     expect(fulfilled).toHaveLength(1);
     expect(rejected[0]?.reason).toBeInstanceOf(EmailTakenError);
     expect(await client.user.count()).toBe(1);

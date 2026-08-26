@@ -34,6 +34,8 @@ describe('GET /health (integration)', () => {
     process.env['NODE_ENV'] = 'test';
     process.env['DATABASE_URL'] = infra.postgres.getConnectionUri();
     process.env['REDIS_URL'] = infra.redis.getConnectionUrl();
+    process.env['AUTH_JWT_SECRET'] = 'integration-test-access-secret-0123456789abcdef';
+    process.env['AUTH_JWT_RENEWAL_SECRET'] = 'integration-test-renewal-secret-0123456789abcdef';
     // Small probe timeout so hang-scenarios respond promptly in tests.
     process.env['HEALTH_PROBE_TIMEOUT_MS'] = '1000';
 

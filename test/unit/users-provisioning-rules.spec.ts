@@ -135,9 +135,12 @@ describe('provisioning boundary rules (unit)', () => {
     const db = {
       $transaction: <T>(work: (txClient: Prisma.TransactionClient) => Promise<T>) => work(tx),
     };
-    const service = new UsersService(db as never, {
-      hash: jest.fn().mockResolvedValue('h'),
-    } as never);
+    const service = new UsersService(
+      db as never,
+      {
+        hash: jest.fn().mockResolvedValue('h'),
+      } as never,
+    );
     await expect(
       service.provisionAccount({
         role: 'PATIENT',
@@ -151,8 +154,6 @@ describe('provisioning boundary rules (unit)', () => {
   it('treats SUSPENDED accounts as unusable and ACTIVE as usable', () => {
     const { service } = buildStubs();
     expect(() => service.requireActiveForVerification('ACTIVE')).not.toThrow();
-    expect(() => service.requireActiveForVerification('SUSPENDED')).toThrow(
-      AccountSuspendedError,
-    );
+    expect(() => service.requireActiveForVerification('SUSPENDED')).toThrow(AccountSuspendedError);
   });
 });

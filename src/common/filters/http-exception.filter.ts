@@ -1,4 +1,12 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { I18nService } from 'nestjs-i18n';
 import { Observable } from 'rxjs';
 import type { Response } from 'express';
@@ -11,7 +19,8 @@ export type ErrorCategory =
   | 'INTERNAL_SERVER_ERROR'
   | 'AUTHENTICATION_ERROR'
   | 'CONFLICT'
-  | 'FORBIDDEN';
+  | 'FORBIDDEN'
+  | 'SERVICE_UNAVAILABLE';
 
 const CATEGORY_VALUES: ReadonlySet<string> = new Set<string>([
   'VALIDATION_ERROR',
@@ -20,6 +29,7 @@ const CATEGORY_VALUES: ReadonlySet<string> = new Set<string>([
   'AUTHENTICATION_ERROR',
   'CONFLICT',
   'FORBIDDEN',
+  'SERVICE_UNAVAILABLE',
 ]);
 
 const UNPARSEABLE_BODY_SIGNATURES: readonly RegExp[] = [
@@ -35,6 +45,7 @@ interface Envelope {
   error: ErrorCategory;
   timestamp: string;
   path: string;
+  details?: unknown;
 }
 
 const FALLBACK_TEXT: Record<string, string> = {
@@ -44,6 +55,7 @@ const FALLBACK_TEXT: Record<string, string> = {
   AUTHENTICATION_ERROR: 'Authentication is required and was not provided or is invalid',
   CONFLICT: 'The request conflicts with the current state of the resource',
   FORBIDDEN: 'You do not have permission to perform this action',
+  SERVICE_UNAVAILABLE: 'The service is temporarily unavailable',
 };
 
 /**
@@ -55,6 +67,7 @@ interface LocalizedDomainError {
   readonly i18nKey: string;
   readonly httpStatus: number;
   readonly errorCategory: ErrorCategory;
+  readonly details?: unknown;
 }
 
 function isLocalizedDomainError(exception: unknown): exception is LocalizedDomainError {
@@ -102,12 +115,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
   async catch(exception: unknown, host: ArgumentsHost): Promise<void> {
     const http = host.switchToHttp();
     const response = http.getResponse<Response>();
-    const request = http.getRequest<{ originalUrl?: string; url?: string } & Parameters<typeof resolveRequestLocale>[0]>();
+    const request = http.getRequest<
+      { originalUrl?: string; url?: string } & Parameters<typeof resolveRequestLocale>[0]
+    >();
 
     let envelope: Envelope;
     try {
       const lang = resolveRequestLocale(request);
-      envelope = await this.buildEnvelope(exception, lang, request.originalUrl ?? request.url ?? '/');
+      envelope = await this.buildEnvelope(
+        exception,
+        lang,
+        request.originalUrl ?? request.url ?? '/',
+      );
     } catch (productionError) {
       // Never fail to answer the client — emit a minimal English fallback envelope.
       this.logger.error(`Error while producing error response: ${String(productionError)}`);
@@ -122,11 +141,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     response.status(envelope.statusCode).json(envelope);
   }
 
-  private async buildEnvelope(
-    exception: unknown,
-    lang: string,
-    path: string,
-  ): Promise<Envelope> {
+  private async buildEnvelope(exception: unknown, lang: string, path: string): Promise<Envelope> {
     const base = {
       timestamp: new Date().toISOString(),
       path,
@@ -147,6 +162,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         statusCode: exception.httpStatus,
         message: await this.translate(`errors.${exception.i18nKey}`, lang),
         error: exception.errorCategory,
+        ...(exception.details !== undefined ? { details: exception.details } : {}),
       };
     }
 
@@ -196,8 +212,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
             error: 'NOT_FOUND',
           };
         case HttpStatus.BAD_REQUEST: {
-          const text =
-            typeof rawMessage === 'string' ? rawMessage : JSON.stringify(rawMessage);
+          const text = typeof rawMessage === 'string' ? rawMessage : JSON.stringify(rawMessage);
           const unparseable = UNPARSEABLE_BODY_SIGNATURES.some((sig) => sig.test(text));
           return {
             ...base,
@@ -219,7 +234,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
 
     // Unexpected fault: log server-side with full detail, respond generically.
-    const detail = exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
+    const detail =
+      exception instanceof Error ? (exception.stack ?? exception.message) : String(exception);
     this.logger.error(`Unhandled exception: ${detail}`);
     return {
       ...base,
@@ -232,9 +248,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private async translate(key: string, lang: string): Promise<string> {
     try {
       const result = this.i18n.translate(key, { lang }) as
-        | string
-        | Promise<string>
-        | Observable<string>;
+        string | Promise<string> | Observable<string>;
       const text = result instanceof Observable ? await firstValueFromCompat(result) : await result;
       if (typeof text === 'string' && text.length > 0 && text !== key) {
         return text;
@@ -242,7 +256,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
     } catch (translationError) {
       this.logger.warn(`Translation failed for ${key}: ${String(translationError)}`);
     }
-    return FALLBACK_TEXT[key] ?? FALLBACK_TEXT['INTERNAL_SERVER_ERROR'] ?? 'An unexpected internal error occurred';
+    return (
+      FALLBACK_TEXT[key] ??
+      FALLBACK_TEXT['INTERNAL_SERVER_ERROR'] ??
+      'An unexpected internal error occurred'
+    );
   }
 }
 

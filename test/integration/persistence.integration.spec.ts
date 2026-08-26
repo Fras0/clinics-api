@@ -67,10 +67,9 @@ describe('persistence behavior (integration)', () => {
 
     const restored = newClient(infra.postgres.getConnectionUri());
     try {
-      const rows =
-        await restored.$queryRawUnsafe<{ id: number }[]>(
-          'SELECT id FROM _phase0_outage WHERE id = 42',
-        );
+      const rows = await restored.$queryRawUnsafe<{ id: number }[]>(
+        'SELECT id FROM _phase0_outage WHERE id = 42',
+      );
       expect(rows).toHaveLength(1);
       expect(rows[0]?.id).toBe(42);
       await restored.$executeRawUnsafe('DROP TABLE IF EXISTS _phase0_outage');
@@ -93,8 +92,7 @@ describe('persistence behavior (integration)', () => {
         }),
       ).rejects.toThrow('injected mid-failure');
 
-      const rows =
-        await client.$queryRawUnsafe<{ id: number }[]>('SELECT id FROM _phase0_tx');
+      const rows = await client.$queryRawUnsafe<{ id: number }[]>('SELECT id FROM _phase0_tx');
       expect(rows).toHaveLength(0); // no half-applied state
       await client.$executeRawUnsafe('DROP TABLE IF EXISTS _phase0_tx');
     } finally {

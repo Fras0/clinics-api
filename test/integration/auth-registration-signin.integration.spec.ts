@@ -213,9 +213,7 @@ describe('POST /auth/login + GET /auth/me — credential sign-in (integration)',
       .expect(401);
 
     expect(withoutTimestamp(unknownEmail.body)).toEqual(withoutTimestamp(wrongPassword.body));
-    expect(withoutTimestamp(wrongPassword.body)).toEqual(
-      withoutTimestamp(suspendedAccount.body),
-    );
+    expect(withoutTimestamp(wrongPassword.body)).toEqual(withoutTimestamp(suspendedAccount.body));
     expect(unknownEmail.headers['content-type']).toBe(suspendedAccount.headers['content-type']);
     expect(unknownEmail.body.error).toBe('AUTHENTICATION_ERROR');
     expect(unknownEmail.body.message).toBe('Invalid email or password');

@@ -88,8 +88,14 @@ class PinnedPortRedisContainer implements StartedRedisInfra {
     return this.handle.id;
   }
 
-  /** Idempotent: stops AND removes (raw-Dockerode containers have no Ryuk reaper). */
+  /** Idempotent: unpause if needed, then stop AND remove (raw-Dockerode containers have no Ryuk reaper). */
   async stop(): Promise<void> {
+    try {
+      // Paused containers block stop/remove and strand suites (concurrency 503 drills).
+      await this.handle.unpause();
+    } catch {
+      // Not paused.
+    }
     try {
       await this.handle.stop({ t: 2 });
     } catch {
