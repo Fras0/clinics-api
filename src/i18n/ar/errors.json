@@ -27,6 +27,9 @@
     "window_overlap": "تتداخل نافذة العمل هذه مع نافذة موجودة.",
     "time_off_conflicts_appointments": "لا يمكن حفظ الإجازة بينما توجد مواعيد محجوزة في هذه الفترة."
   },
+  "clinicalAudit": {
+    "unavailable": "تدقيق الوصول السريري غير متاح مؤقتاً. يرجى المحاولة مرة أخرى قريباً."
+  },
   "appointments": {
     "not_found": "الموعد غير موجود.",
     "slot_not_bookable": "هذا الوقت غير متاح للحجز.",
@@ -37,5 +40,31 @@
     "no_show_too_early": "لا يمكن تسجيل عدم الحضور قبل انتهاء الموعد.",
     "reschedule_immutable_fields": "يمكن إعادة جدولة الوقت فقط. ألغِ واحجز مجدداً لتغيير الطبيب أو العيادة.",
     "booking_unavailable": "الحجز غير متاح مؤقتاً. يرجى المحاولة مرة أخرى قريباً."
+  },
+  "medicalRecords": {
+    "not_found": "السجل الطبي غير موجود.",
+    "appointment_not_found": "الموعد غير موجود.",
+    "visit_not_recordable": "لم يبدأ هذا الموعد أو لا يمكن توثيقه.",
+    "already_recorded": "يوجد سجل سريري لهذا الموعد بالفعل.",
+    "creation_deadline_passed": "انتهت المهلة المحددة لإنشاء هذا السجل. تواصل مع المسؤول للحصول على تفويض إدخال متأخر.",
+    "amendment_window_closed": "انتهت مهلة التعديل. أضف ملحقاً بدلاً من ذلك.",
+    "late_entry_grant_exists": "يوجد تفويض إدخال متأخر لهذا الموعد بالفعل.",
+    "late_entry_not_required": "لا يلزم تفويض إدخال متأخر طالما ما زلت ضمن مهلة الإنشاء.",
+    "history_not_found": "التاريخ الطبي غير موجود."
+  },
+  "prescriptions": {
+    "not_found": "الوصفة الطبية غير موجودة.",
+    "record_not_found": "السجل الطبي غير موجود.",
+    "already_cancelled": "تم إلغاء هذه الوصفة الطبية بالفعل."
+  },
+  "followUps": {
+    "not_found": "موعد المتابعة غير موجود.",
+    "record_not_found": "السجل الطبي غير موجود.",
+    "already_open": "يوجد بالفعل موعد متابعة مفتوح لهذه الزيارة.",
+    "invalid_transition": "لا يمكن نقل موعد المتابعة إلى الحالة المطلوبة.",
+    "appointment_patient_mismatch": "الموعد يخص مريضاً مختلفاً.",
+    "appointment_already_linked": "هذا الموعد مرتبط بالفعل بموعد متابعة آخر.",
+    "substitution_reason_required": "مطلوب سبب عند الحجز مع طبيب مختلف.",
+    "patient_substitution_forbidden": "يمكنك ربط موعد مع الطبيب الموصي فقط."
   }
 }

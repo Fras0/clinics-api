@@ -30,6 +30,10 @@ export interface ApplicationConfiguration {
   readonly appointmentPatientCancelCutoffMinutes: number;
   readonly appointmentSlotLockTtlMs: number;
   readonly appointmentListMaxPageSize: number;
+  readonly medicalRecordCreationDeadlineHours: number;
+  readonly medicalRecordAmendmentWindowHours: number;
+  readonly followUpReminderLeadDays: number;
+  readonly clinicalAuditRetentionYears: number;
 }
 
 /** Injection token for the validated configuration snapshot. */
@@ -51,6 +55,10 @@ function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration
     appointmentPatientCancelCutoffMinutes: env.APPOINTMENT_PATIENT_CANCEL_CUTOFF_MINUTES,
     appointmentSlotLockTtlMs: env.APPOINTMENT_SLOT_LOCK_TTL_MS,
     appointmentListMaxPageSize: env.APPOINTMENT_LIST_MAX_PAGE_SIZE,
+    medicalRecordCreationDeadlineHours: env.MEDICAL_RECORD_CREATION_DEADLINE_HOURS,
+    medicalRecordAmendmentWindowHours: env.MEDICAL_RECORD_AMENDMENT_WINDOW_HOURS,
+    followUpReminderLeadDays: env.FOLLOW_UP_REMINDER_LEAD_DAYS,
+    clinicalAuditRetentionYears: env.CLINICAL_AUDIT_RETENTION_YEARS,
   });
 }
 

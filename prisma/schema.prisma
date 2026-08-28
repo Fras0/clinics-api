@@ -49,6 +49,29 @@ enum AppointmentEventType {
   STATUS_CHANGED
 }
 
+enum FollowUpStatus {
+  PENDING
+  SCHEDULED
+  CANCELLED
+}
+
+enum PrescriptionStatus {
+  ISSUED
+  CANCELLED
+}
+
+enum FollowUpNotificationType {
+  CREATED
+  SCHEDULED
+  CANCELLED
+  DUE_REMINDER
+}
+
+enum ClinicalAccessOutcome {
+  GRANTED
+  REFUSED
+}
+
 model User {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email        String        @unique
@@ -72,6 +95,19 @@ model User {
   appointmentsAsDoctor        Appointment[]                  @relation("AppointmentDoctor")
   appointmentsBooked          Appointment[]                  @relation("AppointmentBookedBy")
   appointmentEventsAsActor    AppointmentEvent[]             @relation("AppointmentEventActor")
+
+  medicalRecordsAsPatient       MedicalRecord[]                @relation("MedicalRecordPatient")
+  medicalRecordsAsDoctor        MedicalRecord[]                @relation("MedicalRecordDoctor")
+  medicalRecordRevisionsAmended MedicalRecordRevision[]        @relation("MedicalRecordRevisionAmendedBy")
+  medicalRecordAddendaAuthored  MedicalRecordAddendum[]        @relation("MedicalRecordAddendumAuthor")
+  lateEntryGrantsAuthorized     MedicalRecordLateEntryGrant[]  @relation("LateEntryGrantAuthorizedBy")
+  prescriptionsAsPatient        Prescription[]                 @relation("PrescriptionPatient")
+  prescriptionsAsDoctor         Prescription[]                 @relation("PrescriptionDoctor")
+  prescriptionsCancelled        Prescription[]                 @relation("PrescriptionCancelledBy")
+  followUpsAsPatient            FollowUp[]                     @relation("FollowUpPatient")
+  followUpsAsRecommendingDoctor FollowUp[]                     @relation("FollowUpRecommendingDoctor")
+  followUpsDismissed            FollowUp[]                     @relation("FollowUpDismissedBy")
+  clinicalAccessAudits          ClinicalAccessAudit[]          @relation("ClinicalAccessAuditRequester")
 }
 
 model PatientProfile {
@@ -138,6 +174,9 @@ model Clinic {
   workingWindows          DoctorWorkingWindow[]
   appointments            Appointment[]
   receptionistAssignments ReceptionistClinicAssignment[]
+  medicalRecords          MedicalRecord[]
+  prescriptions           Prescription[]
+  followUps               FollowUp[]
 
   @@unique([name])
   @@index([isActive])
@@ -208,6 +247,9 @@ model Appointment {
   bookedBy User   @relation("AppointmentBookedBy", fields: [bookedById], references: [id], onDelete: Cascade)
   clinic   Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   events   AppointmentEvent[]
+  medicalRecord     MedicalRecord?
+  lateEntryGrant    MedicalRecordLateEntryGrant?
+  linkedFollowUp    FollowUp?  @relation("FollowUpLinkedAppointment")
 
   @@index([doctorId, startsAt])
   @@index([patientId, startsAt])
@@ -232,4 +274,188 @@ model AppointmentEvent {
   actor       User        @relation("AppointmentEventActor", fields: [actorId], references: [id], onDelete: Cascade)
 
   @@index([appointmentId, occurredAt])
+}
+
+model MedicalRecord {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId         String   @unique @db.Uuid
+  patientId             String   @db.Uuid
+  doctorId              String   @db.Uuid
+  clinicId              String   @db.Uuid
+  chiefComplaint        String   @db.VarChar(500)
+  diagnosis             String?  @db.VarChar(2000)
+  clinicalNotes         String?
+  temperatureCelsius    Decimal? @db.Decimal(4, 1)
+  systolicMmHg          Int?
+  diastolicMmHg         Int?
+  pulseBpm              Int?
+  respiratoryRatePerMin Int?
+  oxygenSaturationPct   Int?
+  weightKg              Decimal? @db.Decimal(5, 2)
+  heightCm              Decimal? @db.Decimal(4, 1)
+  lateEntry             Boolean  @default(false)
+  lateEntryGrantId      String?  @unique @db.Uuid
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  appointment    Appointment                  @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  patient        User                         @relation("MedicalRecordPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  doctor         User                         @relation("MedicalRecordDoctor", fields: [doctorId], references: [id], onDelete: Cascade)
+  clinic         Clinic                       @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  lateEntryGrant MedicalRecordLateEntryGrant? @relation(fields: [lateEntryGrantId], references: [id], onDelete: SetNull)
+  revisions      MedicalRecordRevision[]
+  addenda        MedicalRecordAddendum[]
+  prescriptions  Prescription[]
+  followUp       FollowUp?
+
+  @@index([patientId, createdAt(sort: Desc)])
+  @@index([doctorId])
+  @@index([clinicId])
+}
+
+model MedicalRecordRevision {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recordId              String   @db.Uuid
+  revisionNumber        Int
+  chiefComplaint        String   @db.VarChar(500)
+  diagnosis             String?  @db.VarChar(2000)
+  clinicalNotes         String?
+  temperatureCelsius    Decimal? @db.Decimal(4, 1)
+  systolicMmHg          Int?
+  diastolicMmHg         Int?
+  pulseBpm              Int?
+  respiratoryRatePerMin Int?
+  oxygenSaturationPct   Int?
+  weightKg              Decimal? @db.Decimal(5, 2)
+  heightCm              Decimal? @db.Decimal(4, 1)
+  amendedById           String   @db.Uuid
+  amendedAt             DateTime @default(now())
+
+  record    MedicalRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  amendedBy User          @relation("MedicalRecordRevisionAmendedBy", fields: [amendedById], references: [id], onDelete: Cascade)
+
+  @@unique([recordId, revisionNumber])
+  @@index([recordId])
+}
+
+model MedicalRecordAddendum {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recordId  String   @db.Uuid
+  body      String
+  authorId  String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  record MedicalRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  author User          @relation("MedicalRecordAddendumAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([recordId, createdAt])
+}
+
+model MedicalRecordLateEntryGrant {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  appointmentId  String    @unique @db.Uuid
+  authorizedById String    @db.Uuid
+  reason         String    @db.VarChar(500)
+  createdAt      DateTime  @default(now())
+  consumedAt     DateTime?
+
+  appointment  Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  authorizedBy User           @relation("LateEntryGrantAuthorizedBy", fields: [authorizedById], references: [id], onDelete: Cascade)
+  record       MedicalRecord?
+}
+
+model Prescription {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recordId           String             @db.Uuid
+  patientId          String             @db.Uuid
+  doctorId           String             @db.Uuid
+  clinicId           String             @db.Uuid
+  closingNote        String?            @db.VarChar(1000)
+  status             PrescriptionStatus @default(ISSUED)
+  cancellationReason String?            @db.VarChar(500)
+  cancelledById      String?            @db.Uuid
+  cancelledAt        DateTime?
+  issuedAt           DateTime           @default(now())
+
+  record      MedicalRecord      @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  patient     User               @relation("PrescriptionPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  doctor      User               @relation("PrescriptionDoctor", fields: [doctorId], references: [id], onDelete: Cascade)
+  clinic      Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  cancelledBy User?              @relation("PrescriptionCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  items       PrescriptionItem[]
+
+  @@index([recordId])
+  @@index([patientId, issuedAt(sort: Desc)])
+}
+
+model PrescriptionItem {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  prescriptionId String @db.Uuid
+  position       Int
+  medicationName String @db.VarChar(200)
+  dosage         String @db.VarChar(100)
+  frequency      String @db.VarChar(100)
+  durationDays   Int
+  instructions   String? @db.VarChar(500)
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([prescriptionId, position])
+}
+
+model FollowUp {
+  id                      String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recordId                String         @db.Uuid @unique
+  patientId               String         @db.Uuid
+  recommendingDoctorId    String         @db.Uuid
+  clinicId                String         @db.Uuid
+  timeframeDays           Int
+  recommendedDate         DateTime       @db.Date
+  reason                  String         @db.VarChar(500)
+  status                  FollowUpStatus @default(PENDING)
+  linkedAppointmentId     String?        @unique @db.Uuid
+  substitutedDoctorReason String?        @db.VarChar(500)
+  dismissedById           String?        @db.Uuid
+  dismissalReason         String?        @db.VarChar(500)
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  record              MedicalRecord          @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  patient             User                   @relation("FollowUpPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  recommendingDoctor  User                   @relation("FollowUpRecommendingDoctor", fields: [recommendingDoctorId], references: [id], onDelete: Cascade)
+  clinic              Clinic                 @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  linkedAppointment   Appointment?           @relation("FollowUpLinkedAppointment", fields: [linkedAppointmentId], references: [id], onDelete: SetNull)
+  dismissedBy         User?                  @relation("FollowUpDismissedBy", fields: [dismissedById], references: [id], onDelete: SetNull)
+  notifications       FollowUpNotification[]
+
+  @@index([clinicId, status, recommendedDate])
+  @@index([recommendingDoctorId, status])
+}
+
+model FollowUpNotification {
+  id         String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  followUpId String                   @db.Uuid
+  type       FollowUpNotificationType
+  emittedAt  DateTime                 @default(now())
+
+  followUp FollowUp @relation(fields: [followUpId], references: [id], onDelete: Cascade)
+
+  @@index([followUpId, emittedAt])
+}
+
+model ClinicalAccessAudit {
+  id               String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requesterId      String                @db.Uuid
+  requesterRole    Role
+  subjectPatientId String?               @db.Uuid
+  resource         String                @db.VarChar(64)
+  resourceId       String?               @db.Uuid
+  outcome          ClinicalAccessOutcome
+  occurredAt       DateTime              @default(now())
+
+  requester User @relation("ClinicalAccessAuditRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@index([subjectPatientId, occurredAt(sort: Desc)])
+  @@index([requesterId, occurredAt(sort: Desc)])
+  @@index([occurredAt])
 }

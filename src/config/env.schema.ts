@@ -25,6 +25,10 @@ export const envSchema = z.object({
   APPOINTMENT_PATIENT_CANCEL_CUTOFF_MINUTES: z.coerce.number().int().positive().default(120),
   APPOINTMENT_SLOT_LOCK_TTL_MS: z.coerce.number().int().positive().default(5_000),
   APPOINTMENT_LIST_MAX_PAGE_SIZE: z.coerce.number().int().positive().default(100),
+  MEDICAL_RECORD_CREATION_DEADLINE_HOURS: z.coerce.number().int().positive().default(72),
+  MEDICAL_RECORD_AMENDMENT_WINDOW_HOURS: z.coerce.number().int().positive().default(24),
+  FOLLOW_UP_REMINDER_LEAD_DAYS: z.coerce.number().int().positive().default(7),
+  CLINICAL_AUDIT_RETENTION_YEARS: z.coerce.number().int().positive().default(7),
 });
 
 export type EnvironmentVariables = z.infer<typeof envSchema>;

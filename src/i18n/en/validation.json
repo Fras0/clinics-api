@@ -54,5 +54,32 @@
     "reason_required": "A reason between 1 and 500 characters is required",
     "status": "Status must be IN_PROGRESS, COMPLETED, or NO_SHOW",
     "date_range_required": "from and to date parameters are required"
+  },
+  "medicalRecords": {
+    "chief_complaint_required": "Chief complaint is required",
+    "chief_complaint_too_long": "Chief complaint must be at most 500 characters",
+    "diagnosis_too_long": "Diagnosis must be at most 2000 characters",
+    "amendment_empty": "At least one field must be provided to amend a record",
+    "addendum_body_required": "Addendum text is required",
+    "late_entry_reason_required": "A reason is required for the late-entry authorization"
+  },
+  "vitals": {
+    "out_of_range": "The vital sign measurement is outside the allowed clinical range",
+    "not_a_number": "The vital sign measurement must be a number",
+    "blood_pressure_inverted": "Systolic blood pressure must be greater than diastolic"
+  },
+  "prescriptions": {
+    "items_required": "At least one medication item is required.",
+    "medication_name_required": "Medication name is required.",
+    "dosage_required": "Dosage is required.",
+    "frequency_required": "Frequency is required.",
+    "duration_days_positive": "Duration must be a positive whole number of days.",
+    "cancellation_reason_required": "A cancellation reason between 1 and 500 characters is required."
+  },
+  "followUps": {
+    "timeframe_days_positive": "Follow-up timeframe must be a positive whole number of days.",
+    "timeframe_beyond_horizon": "Follow-up timeframe exceeds the booking horizon.",
+    "reason_required": "A follow-up reason between 1 and 500 characters is required.",
+    "dismissal_reason_required": "A dismissal reason between 1 and 500 characters is required."
   }
 }

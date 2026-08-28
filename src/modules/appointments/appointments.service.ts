@@ -14,6 +14,7 @@ import { ForbiddenAccessError } from '../auth/errors';
 import { ClinicsService } from '../clinics/clinics.service';
 import { ReceptionistAssignmentsService } from '../clinics/receptionist-assignments.service';
 import { UserNotFoundError } from '../clinics/errors';
+import { FollowUpLinkService } from '../follow-ups/follow-up-link.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { DoctorNotFoundError } from '../scheduling/errors';
 import { generateSlots } from '../scheduling/slot-generation';
@@ -114,6 +115,7 @@ export class AppointmentsService {
     private readonly assignments: ReceptionistAssignmentsService,
     private readonly bookingLock: BookingLockService,
     private readonly history: AppointmentHistoryService,
+    private readonly followUpLink: FollowUpLinkService,
     @Inject(APP_CONFIG) private readonly config: ApplicationConfiguration,
   ) {}
 
@@ -370,6 +372,8 @@ export class AppointmentsService {
         toStartsAt: null,
         reason,
       });
+
+      await this.followUpLink.releaseForCancelledAppointment(tx, appointmentId);
 
       return next;
     });

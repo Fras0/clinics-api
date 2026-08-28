@@ -27,6 +27,9 @@
     "window_overlap": "This working window overlaps an existing one.",
     "time_off_conflicts_appointments": "Time off cannot be saved while appointments remain booked in this period."
   },
+  "clinicalAudit": {
+    "unavailable": "Clinical access auditing is temporarily unavailable. Please try again shortly."
+  },
   "appointments": {
     "not_found": "Appointment not found.",
     "slot_not_bookable": "This time is not available for booking.",
@@ -37,5 +40,31 @@
     "no_show_too_early": "An appointment cannot be marked as a no-show before it ends.",
     "reschedule_immutable_fields": "Only the time can be rescheduled. Cancel and book again to change doctor or clinic.",
     "booking_unavailable": "Booking is temporarily unavailable. Please try again shortly."
+  },
+  "medicalRecords": {
+    "not_found": "Medical record not found.",
+    "appointment_not_found": "Appointment not found.",
+    "visit_not_recordable": "This visit has not started or cannot be recorded.",
+    "already_recorded": "A clinical record already exists for this visit.",
+    "creation_deadline_passed": "The deadline for creating this record has passed. Contact an administrator for a late-entry authorization.",
+    "amendment_window_closed": "The amendment window has closed. Append an addendum instead.",
+    "late_entry_grant_exists": "A late-entry authorization already exists for this visit.",
+    "late_entry_not_required": "A late-entry authorization is not required while still within the creation deadline.",
+    "history_not_found": "Medical history not found."
+  },
+  "prescriptions": {
+    "not_found": "Prescription not found.",
+    "record_not_found": "Medical record not found.",
+    "already_cancelled": "This prescription has already been cancelled."
+  },
+  "followUps": {
+    "not_found": "Follow-up not found.",
+    "record_not_found": "Medical record not found.",
+    "already_open": "This visit already has an open follow-up.",
+    "invalid_transition": "This follow-up cannot move to the requested state.",
+    "appointment_patient_mismatch": "The appointment belongs to a different patient.",
+    "appointment_already_linked": "That appointment already satisfies another follow-up.",
+    "substitution_reason_required": "A reason is required when booking with a different doctor.",
+    "patient_substitution_forbidden": "You may only link an appointment with the recommending doctor."
   }
 }

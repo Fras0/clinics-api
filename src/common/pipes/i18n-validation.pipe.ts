@@ -21,6 +21,7 @@ export class I18nValidationPipe extends ValidationPipe {
     super({
       transform: true,
       whitelist: true,
+      forbidNonWhitelisted: true,
       exceptionFactory: (errors: ValidationError[]) => this.buildLocalizedException(errors),
     });
   }

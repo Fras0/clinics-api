@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { Module, Scope } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { HeaderResolver, I18nJsonLoader, I18nModule, I18nService } from 'nestjs-i18n';
 import { join } from 'node:path';
 
@@ -10,11 +11,16 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { I18nValidationPipe } from './common/pipes/i18n-validation.pipe';
 import { ConfigurationModule } from './config/configuration.module';
 import { parseEnvironment } from './config/env.validation';
+import { ClinicalAuditModule } from './common/audit/clinical-audit.module';
+import { ClinicalAuditInterceptor } from './common/audit/clinical-audit.interceptor';
 import { AuthModule } from './modules/auth/auth.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { ClinicsModule } from './modules/clinics/clinics.module';
 import { DemoModule } from './modules/demo/demo.module';
+import { FollowUpsModule } from './modules/follow-ups/follow-ups.module';
 import { HealthModule } from './modules/health/health.module';
+import { MedicalRecordsModule } from './modules/medical-records/medical-records.module';
+import { PrescriptionsModule } from './modules/prescriptions/prescriptions.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { SchedulingModule } from './modules/scheduling/scheduling.module';
@@ -50,12 +56,17 @@ import { UsersModule } from './modules/users/users.module';
       logging: false,
     }),
     ConfigurationModule,
+    ScheduleModule.forRoot(),
     RedisModule,
     PrismaModule,
     UsersModule,
     AuthModule,
     ClinicsModule,
     SchedulingModule,
+    ClinicalAuditModule,
+    MedicalRecordsModule,
+    PrescriptionsModule,
+    FollowUpsModule,
     AppointmentsModule,
     HealthModule,
     // Demo validating routes exist only outside production (T029).
@@ -85,6 +96,12 @@ import { UsersModule } from './modules/users/users.module';
       // answers 401 even when a role mismatch would also apply.
       provide: APP_GUARD,
       useClass: RolesGuard,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      scope: Scope.REQUEST,
+      inject: [ClinicalAuditInterceptor],
+      useFactory: (interceptor: ClinicalAuditInterceptor) => interceptor,
     },
   ],
 })

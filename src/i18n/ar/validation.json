@@ -54,5 +54,32 @@
     "reason_required": "مطلوب سبب بطول بين حرف واحد و500 حرف",
     "status": "يجب أن تكون الحالة IN_PROGRESS أو COMPLETED أو NO_SHOW",
     "date_range_required": "معاملات التاريخ from و to مطلوبة"
+  },
+  "medicalRecords": {
+    "chief_complaint_required": "الشكوى الرئيسية مطلوبة",
+    "chief_complaint_too_long": "يجب ألا تتجاوز الشكوى الرئيسية 500 حرف",
+    "diagnosis_too_long": "يجب ألا يتجاوز التشخيص 2000 حرف",
+    "amendment_empty": "يجب توفير حقل واحد على الأقل لتعديل السجل",
+    "addendum_body_required": "نص الملحق مطلوب",
+    "late_entry_reason_required": "مطلوب سبب لتفويض الإدخال المتأخر"
+  },
+  "vitals": {
+    "out_of_range": "قياس العلامات الحيوية خارج النطاق السريري المسموح",
+    "not_a_number": "يجب أن يكون قياس العلامات الحيوية رقماً",
+    "blood_pressure_inverted": "يجب أن يكون ضغط الدم الانقباضي أكبر من الانبساطي"
+  },
+  "prescriptions": {
+    "items_required": "مطلوب بند دواء واحد على الأقل.",
+    "medication_name_required": "اسم الدواء مطلوب.",
+    "dosage_required": "الجرعة مطلوبة.",
+    "frequency_required": "التكرار مطلوب.",
+    "duration_days_positive": "يجب أن تكون المدة عدداً صحيحاً موجباً من الأيام.",
+    "cancellation_reason_required": "مطلوب سبب إلغاء بطول بين حرف واحد و500 حرف."
+  },
+  "followUps": {
+    "timeframe_days_positive": "يجب أن يكون إطار المتابعة عدداً صحيحاً موجباً من الأيام.",
+    "timeframe_beyond_horizon": "إطار المتابعة يتجاوز أفق الحجز المسموح.",
+    "reason_required": "مطلوب سبب للمتابعة بطول بين حرف واحد و500 حرف.",
+    "dismissal_reason_required": "مطلوب سبب للرفض بطول بين حرف واحد و500 حرف."
   }
 }
