@@ -9,7 +9,7 @@ The **Clinic Management System Backend** is an enterprise-grade, multi-tenant ca
 * **Framework**: **NestJS (TypeScript)** — Selected for its modular architecture, dependency injection, native support for microservices/pipes/guards, and enterprise maintenance standards.
 * **Database**: **PostgreSQL + Prisma ORM** — PostgreSQL provides ACID transactions, relational integrity for appointments and medical records, row-level locking for concurrency, and native `jsonb` support for flexible diagnostic test diagram payloads. Prisma provides type-safe database queries and automated schema migration management.
 * **Cache & Session Management**: **Redis** — Used for JWT revocation blocklists, distributed locks for appointment time slots, and high-speed caching for analytics dashboards and doctor availability.
-* **File Storage**: **AWS S3 / MinIO** — Presigned URL direct client uploads for heavy medical radiology scans and attachments.
+* **File Storage**: **RustFS (S3-compatible object storage, Apache 2.0)** accessed through **AWS SDK v3** — Presigned URL direct client uploads/downloads for PDF documents and images (radiology scans, lab reports). `StorageService` is provider-agnostic: only environment variables change if the endpoint is ever pointed at AWS S3 or another S3-compatible server. MinIO is **not** used anywhere in this project.
 * **Internationalization**: `nestjs-i18n` — Intercepts all validation errors, custom exceptions, and system responses to serve localized error and success messages based on client request headers (e.g., `Accept-Language: ar` / `en`).
 * **Testing & Quality**: **Jest + Supertest + Testcontainers** — Strict Unit, Integration, and End-to-End (E2E) test coverage following Test-Driven Development (TDD) practices where domain contracts are established prior to implementation.
 
@@ -45,12 +45,14 @@ To ensure maximum precision and minimize AI agent drift, features are broken int
 | **Phase 3** | `SPEC-030` | EHR Clinical Notes & Visits History | Medical visit logs, diagnosis, treatment notes |
 | | `SPEC-031` | Prescriptions Management | Medication items, dosage, instruction records |
 | | `SPEC-032` | Follow-up Scheduling Engine | Direct follow-up link to prior visits, schedule trigger |
-| **Phase 4** | `SPEC-040` | S3 Attachment Storage & Presigned URLs | Secure upload URL generation, file type verification |
+| **Phase 4** | `SPEC-040` | RustFS Object Storage & Presigned URLs | Secure upload URL generation, file type/size enforcement, upload verification |
 | | `SPEC-041` | Radiology Scans & File Attachments | Radiology metadata, file status tracking, download links |
 | | `SPEC-042` | Dynamic Test Diagrams Data Engine | `jsonb` diagram schemas, test result visualization payloads |
 | **Phase 5** | `SPEC-050` | Doctor Daily Operational Dashboard | Real-time daily queue, patient summary, visit status counters |
 | | `SPEC-051` | Admin Clinic Analytics Dashboard | Clinic revenue metrics, visit volume, cache invalidation |
-| **Phase 6** | `SPEC-060` | Swagger Docs, Throttling & Dockerization | OpenAPI spec, rate limiting, Docker Compose production build |
+| **Phase 6** | `SPEC-060` | Swagger Docs, Throttling & Dockerization | OpenAPI spec, rate limiting, Docker Compose production build (incl. RustFS) |
+
+> **Project status**: Phases 0–3 are **completed**. Phase 4 is next. Phase 4 introduces RustFS as the object store; later specs must not reintroduce MinIO or AWS-specific assumptions.
 
 ---
 
@@ -275,35 +277,71 @@ To ensure maximum precision and minimize AI agent drift, features are broken int
 
 ### PHASE 4: RADIOLOGY & DIAGNOSTIC TEST DIAGRAMS
 
-#### `SPEC-040`: S3 Attachment Storage & Presigned URLs
-* **Goal**: Provide secure, direct client S3 / MinIO presigned file upload and download URLs.
+#### `SPEC-040`: RustFS Object Storage & Presigned URLs
+* **Goal**: Provide secure, direct-to-storage presigned upload and download URLs for **PDF and image files** on a self-hosted **RustFS** (S3-compatible) server, plus server-side verification that an uploaded object matches what was authorized.
 * **OpenCode Command**:
   ```bash
-  /speckit.specify "Create StorageModule utilizing AWS SDK v3 to generate S3 presigned upload and download URLs with MIME type and file size constraints."
+  /speckit.specify "Create StorageModule using AWS SDK v3 against a RustFS S3-compatible endpoint to generate presigned upload and download URLs with MIME type and file size constraints, and a verification method that checks the stored object after upload."
   ```
+* **Infrastructure Decision (RustFS, not MinIO)**:
+  * RustFS exposes the S3 API on port `9000` (path-style addressing) and a web console on port `9001`. Presigned GET/PUT URLs are supported.
+  * Pin an exact stable image tag (>= 1.0.0 GA). **Never use `latest`** (the project publishes frequent preview builds).
+  * RustFS is S3-compatible but not identical to AWS S3. ACLs are unsupported, so access control is done through private bucket + presigned URLs only. Anything advanced beyond presign/put/get/head/CORS must be validated against the pinned RustFS version before being relied on.
+  * Default RustFS credentials (`rustfsadmin`/`rustfsadmin`) are acceptable for local dev only. The app must refuse to start in `NODE_ENV=production` if they are used.
 * **In Scope**:
-  * `StorageService` using `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`.
-  * Endpoint `POST /storage/presigned-upload-url` receiving filename, mimeType, category (`RADIOLOGY`, `LAB_TEST`).
-  * Enforced file validation: Allowed MIME types (`image/jpeg`, `image/png`, `application/pdf`, `application/dicom`), max size 50MB.
-* **Out of Scope**: In-memory file buffer streaming through backend Node server (direct to S3 for performance).
+  * **Configuration (Zod-validated, extends SPEC-001 env schema)**:
+    * `STORAGE_ENDPOINT` — internal URL the API uses for server-side calls (e.g. `http://rustfs:9000` in Docker).
+    * `STORAGE_PUBLIC_ENDPOINT` — browser-reachable URL used **for signing presigned URLs** (e.g. `http://localhost:9000`). Defaults to `STORAGE_ENDPOINT`. Required because the signed `Host` must match the host the client actually calls.
+    * `STORAGE_REGION` (default `us-east-1`), `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`.
+    * `STORAGE_FORCE_PATH_STYLE` (default `true`), `STORAGE_PRESIGN_EXPIRY_SECONDS` (default `900`), `STORAGE_MAX_FILE_SIZE_BYTES` (default `52428800`, i.e. 50MB).
+  * **`StorageService`** using `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`:
+    * Two `S3Client` instances: internal (HeadObject, CreateBucket, etc.) and public (presigning only).
+    * Client options: `forcePathStyle: true`, explicit `region`, and `requestChecksumCalculation: 'WHEN_REQUIRED'` / `responseChecksumValidation: 'WHEN_REQUIRED'` so recent SDK versions do not add default checksum parameters that S3-compatible servers may reject.
+    * `createUploadUrl(...)`: presigned `PutObject` with `ContentType` **and** `ContentLength` included in the signature, so a client that sends a different type or size is rejected by storage.
+    * `createDownloadUrl(key, { downloadFileName? })`: presigned `GetObject` (with `ResponseContentDisposition` when a filename is given), expiry 15 minutes.
+    * `verifyObject(key, { mimeType, sizeBytes })`: `HeadObject` check that the object exists and size/content-type match; throws localized errors otherwise.
+    * Idempotent bucket bootstrap on module init (`HeadBucket` → `CreateBucket`), bucket stays **private**.
+    * Bucket CORS configured for the allowed frontend origins (methods `PUT`, `GET`, `HEAD`; expose `ETag`) so browsers can upload directly.
+  * **Endpoint** `POST /storage/presigned-upload-url`
+    * Body: `fileName`, `mimeType`, `sizeBytes`, `category` (`RADIOLOGY`, `LAB_TEST`), `patientId`.
+    * Response: `{ uploadUrl, method: "PUT", headers: { "Content-Type": "..." }, storageKey, expiresAt }`.
+    * Roles: `DOCTOR`, `RECEPTIONIST`, `ADMIN` (patients cannot request upload URLs in this phase).
+  * **File validation**:
+    * Allowed MIME types: `image/jpeg`, `image/png`, `application/pdf`.
+    * Max size: configurable, default 50MB; `sizeBytes` must be > 0.
+    * Extension is derived from the validated MIME type, never from the user-supplied file name.
+  * **Storage key format**: `{category-lowercase}/{patientId}/{uuid-v4}.{ext}`. The user's original file name is never part of the key (stored as sanitized metadata in the DB by SPEC-041).
+  * **i18n error keys (en + ar)**: `storage.invalid_mime_type`, `storage.file_too_large`, `storage.object_not_found`, `storage.upload_mismatch`.
+* **Out of Scope**:
+  * Streaming file buffers through the Node server (direct client-to-RustFS only).
+  * DICOM files, multipart/resumable uploads, thumbnails or image processing, antivirus scanning.
+  * Orphaned-object cleanup and bucket lifecycle rules (future spec).
+  * A public download endpoint (download URLs are produced by SPEC-041 after its own authorization checks).
 * **Key Deliverables**:
-  * Mocked S3 unit tests verifying bucket key generation and expiration parameters (15m expiration).
+  * **Dev infrastructure**: `docker-compose.dev.yml` (or equivalent) with a pinned `rustfs` service, persistent volume, health check, and ports `9000`/`9001`; `.env.example` updated with all `STORAGE_*` variables. (Verify exact RustFS env var names and data-volume permissions against the pinned version's docs.)
+  * **Unit tests** (mocked S3 client, e.g. `aws-sdk-client-mock`): key generation format, 900s expiry, signed `ContentType`/`ContentLength`, MIME and size rejection, `verifyObject` mismatch cases.
+  * **Integration test with Testcontainers** running the real RustFS image: request presigned URL → real HTTP `PUT` → `verifyObject` passes → presigned `GET` returns identical bytes; a `PUT` with wrong `Content-Type` or wrong size is rejected.
 
 #### `SPEC-041`: Radiology Scans & File Attachments
-* **Goal**: Track medical radiology file records, imaging metadata, and link files to patient records.
+* **Goal**: Track medical radiology file records (PDF and image files), imaging metadata, and link verified files to patient records.
 * **OpenCode Command**:
   ```bash
-  /speckit.specify "Create RadiologyModule to store scan metadata (X-Ray, MRI, CT Scan, Ultrasound), file S3 keys, body part tags, and doctor impression notes."
+  /speckit.specify "Create RadiologyModule to store scan metadata (X-Ray, MRI, CT Scan, Ultrasound), RustFS storage keys, body part tags, and doctor impression notes, verifying the uploaded object before attaching it to a patient."
   ```
 * **In Scope**:
-  * Prisma Model: `RadiologyRecord` (patientId, doctorId, scanType, bodyPart, s3Key, fileSizeBytes, status, impressionNotes).
+  * Prisma Model: `RadiologyRecord` (id, patientId, doctorId, scanType, bodyPart, storageKey, originalFileName, mimeType, fileSizeBytes, status, impressionNotes, createdAt).
+  * Enums: `ScanType { XRAY, MRI, CT_SCAN, ULTRASOUND }`, `RadiologyFileStatus { AVAILABLE, ARCHIVED }`.
   * Endpoints:
-    * `POST /radiology-records` (Attach uploaded file key to patient).
-    * `GET /patients/:id/radiology-records` (Fetch patient radiology list with fresh presigned download URLs).
-* **Out of Scope**: DICOM medical image viewer rendering on server.
+    * `POST /radiology-records` (Doctors / Admins): attach an already-uploaded file key to a patient. The service must:
+      1. Verify `storageKey` starts with `radiology/{patientId}/` (prevents attaching another patient's file).
+      2. Call `StorageService.verifyObject` (exists, size and MIME match); otherwise return a localized error.
+      3. Persist the record with `status = AVAILABLE`.
+    * `GET /patients/:id/radiology-records`: patient radiology list, each item including a **fresh 15-minute presigned download URL**. Authorization identical to SPEC-030 medical history (patient self, assigned doctors, admins).
+* **Out of Scope**: DICOM viewer or DICOM parsing, server-side image rendering, deleting objects from storage.
 * **Key Deliverables**:
-  * Automated resolution of S3 keys to temporary secure HTTP GET URLs in API response.
-  * Integration test for radiology metadata creation.
+  * Automated resolution of storage keys to temporary secure GET URLs in the API response (URLs are never persisted).
+  * Integration test for radiology metadata creation (including rejection of a mismatched patient key prefix and of a non-existent object).
+  * E2E test: patient can list own records, cannot read another patient's records.
 
 #### `SPEC-042`: Dynamic Test Diagrams Data Engine
 * **Goal**: Store structured diagnostic test diagram data (e.g., Blood Test trends, ECG waveforms, Growth charts) in PostgreSQL `jsonb` format.
@@ -378,11 +416,11 @@ To ensure maximum precision and minimize AI agent drift, features are broken int
   * `@nestjs/swagger` setup exposed at `/api/docs` with annotated DTOs and localized error responses.
   * `@nestjs/throttler` setup (e.g. max 100 requests per 1 minute per IP; auth endpoints capped at 5 attempts per 1 minute).
   * Multi-stage `Dockerfile` (build, prune, production runner using Node Alpine).
-  * `docker-compose.yml` orchestrating API server, PostgreSQL 16, and Redis 7.
+  * `docker-compose.yml` orchestrating API server, PostgreSQL 16, Redis 7, and **RustFS** (pinned image tag, named data volume, health check, credentials injected from environment/secrets, private bucket created by the API on startup). API `depends_on` RustFS with `condition: service_healthy`. `STORAGE_ENDPOINT` points to the internal service name and `STORAGE_PUBLIC_ENDPOINT` to the externally reachable address.
 * **Out of Scope**: Kubernetes Helm charts.
 * **Key Deliverables**:
   * E2E test verifying rate limit HTTP 429 response on exceeded threshold.
-  * Clean `docker compose up` build verification.
+  * Clean `docker compose up` build verification, including a smoke test of the presigned upload/download round trip against the composed RustFS service.
 
 ---
 
@@ -390,7 +428,7 @@ To ensure maximum precision and minimize AI agent drift, features are broken int
 
 1. **Strict Type Safety**: TypeScript strict mode enabled with zero implicit `any`.
 2. **Database Integrity**: PostgreSQL handles relationships, foreign key constraints, and concurrency locks. Mongo was rejected due to lack of relational integrity for booking systems.
-3. **Decoupled File Storage**: Binary medical files never touch backend memory; presigned S3 URLs ensure scalable direct uploads.
+3. **Decoupled File Storage**: Binary medical files (PDFs and images) never touch backend memory; presigned URLs against the S3-compatible RustFS server ensure scalable direct uploads. Buckets are private, keys are server-generated (never from user file names), and every upload is verified (existence, size, MIME) before being linked to a patient record.
 4. **Resilient Concurrency**: Redis locks prevent overbooking identical time slots across concurrent users.
 5. **Localization First**: All exception messages are keyed and localized via `nestjs-i18n` from day one.
 6. **TDD Flow**: Each micro-spec mandates unit/integration test specifications prior to writing business implementation code in OpenCode.
