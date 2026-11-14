@@ -72,6 +72,24 @@ enum ClinicalAccessOutcome {
   REFUSED
 }
 
+enum ScanType {
+  XRAY
+  MRI
+  CT_SCAN
+  ULTRASOUND
+}
+
+enum RadiologyFileStatus {
+  AVAILABLE
+  ARCHIVED
+}
+
+enum DiagramCategory {
+  LINE_CHART
+  BAR_CHART
+  RADAR_CHART
+}
+
 model User {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email        String        @unique
@@ -108,6 +126,12 @@ model User {
   followUpsAsRecommendingDoctor FollowUp[]                     @relation("FollowUpRecommendingDoctor")
   followUpsDismissed            FollowUp[]                     @relation("FollowUpDismissedBy")
   clinicalAccessAudits          ClinicalAccessAudit[]          @relation("ClinicalAccessAuditRequester")
+
+  radiologyRecordsAsPatient           RadiologyRecord[]              @relation("RadiologyRecordPatient")
+  radiologyRecordsAsAuthor            RadiologyRecord[]              @relation("RadiologyRecordAuthor")
+  radiologyImpressionRevisionsAuthored RadiologyImpressionRevision[] @relation("RadiologyImpressionRevisionAuthor")
+  diagnosticDiagramsAsPatient         DiagnosticDiagram[]            @relation("DiagnosticDiagramPatient")
+  diagnosticDiagramsAsAuthor          DiagnosticDiagram[]            @relation("DiagnosticDiagramAuthor")
 }
 
 model PatientProfile {
@@ -458,4 +482,88 @@ model ClinicalAccessAudit {
   @@index([subjectPatientId, occurredAt(sort: Desc)])
   @@index([requesterId, occurredAt(sort: Desc)])
   @@index([occurredAt])
+}
+
+model RadiologyRecord {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  patientId     String              @db.Uuid
+  authorId      String              @db.Uuid
+  scanType      ScanType
+  bodyPart      String              @db.VarChar(100)
+  displayName   String              @db.VarChar(255)
+  mimeType      String              @db.VarChar(64)
+  fileSizeBytes Int
+  storageKey    String              @db.VarChar(256)
+  status        RadiologyFileStatus @default(AVAILABLE)
+  impression    String?             @db.VarChar(4000)
+  createdAt     DateTime            @default(now())
+
+  patient   User                          @relation("RadiologyRecordPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  author    User                          @relation("RadiologyRecordAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  revisions RadiologyImpressionRevision[]
+
+  @@unique([storageKey])
+  @@index([patientId, createdAt(sort: Desc)])
+  @@index([authorId])
+}
+
+model RadiologyImpressionRevision {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recordId   String   @db.Uuid
+  impression String?  @db.VarChar(4000)
+  authorId   String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  record RadiologyRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  author User            @relation("RadiologyImpressionRevisionAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([recordId, createdAt])
+}
+
+model DiagnosticDiagram {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  patientId      String          @db.Uuid
+  authorId       String          @db.Uuid
+  testName       String          @db.VarChar(120)
+  category       DiagramCategory
+  unit           String?         @db.VarChar(40)
+  recordedAt     DateTime
+  referenceLower Decimal?        @db.Decimal(12, 4)
+  referenceUpper Decimal?        @db.Decimal(12, 4)
+  createdAt      DateTime        @default(now())
+
+  patient User             @relation("DiagnosticDiagramPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  author  User             @relation("DiagnosticDiagramAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  points  LineChartPoint[]
+  items   ChartItem[]
+
+  @@index([patientId, recordedAt(sort: Desc)])
+  @@index([patientId, category, recordedAt(sort: Desc)])
+  @@index([authorId])
+}
+
+model LineChartPoint {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  diagramId  String   @db.Uuid
+  measuredAt DateTime
+  value      Decimal  @db.Decimal(12, 4)
+
+  diagram DiagnosticDiagram @relation(fields: [diagramId], references: [id], onDelete: Cascade)
+
+  @@unique([diagramId, measuredAt])
+}
+
+model ChartItem {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  diagramId      String   @db.Uuid
+  label          String   @db.VarChar(80)
+  value          Decimal  @db.Decimal(12, 4)
+  referenceLower Decimal? @db.Decimal(12, 4)
+  referenceUpper Decimal? @db.Decimal(12, 4)
+  sortOrder      Int
+
+  diagram DiagnosticDiagram @relation(fields: [diagramId], references: [id], onDelete: Cascade)
+
+  @@unique([diagramId, label])
+  @@unique([diagramId, sortOrder])
 }

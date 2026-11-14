@@ -81,5 +81,32 @@
     "timeframe_beyond_horizon": "Follow-up timeframe exceeds the booking horizon.",
     "reason_required": "A follow-up reason between 1 and 500 characters is required.",
     "dismissal_reason_required": "A dismissal reason between 1 and 500 characters is required."
+  },
+  "storage": {
+    "patient_id": "Patient id must be a valid UUID.",
+    "category": "Category must be RADIOLOGY or LAB_TEST."
+  },
+  "radiology": {
+    "patient_id": "Patient id must be a valid UUID.",
+    "storage_key": "A storage key is required.",
+    "scan_type": "Scan type must be XRAY, MRI, CT_SCAN, or ULTRASOUND.",
+    "body_part": "Body part must be between 1 and 100 characters.",
+    "display_name": "A display name is required.",
+    "mime_type": "File type must be JPEG, PNG, or PDF.",
+    "size_bytes": "File size must be a positive whole number of bytes.",
+    "impression_length": "Impression must be at most 4000 characters.",
+    "status": "Status must be AVAILABLE or ARCHIVED."
+  },
+  "diagrams": {
+    "patient_id": "Patient id must be a valid UUID.",
+    "test_name": "Test name must be between 1 and 120 characters.",
+    "category": "Chart kind must be LINE_CHART, BAR_CHART, or RADAR_CHART.",
+    "unit_length": "Unit must be at most 40 characters.",
+    "recorded_at": "Recorded time must be an ISO-8601 instant with a timezone offset.",
+    "measured_at": "Measured time must be an ISO-8601 instant with a timezone offset.",
+    "label": "Item label must be between 1 and 80 characters.",
+    "value": "Chart values must be finite numbers.",
+    "points": "Line chart points are not valid.",
+    "items": "Chart items are not valid."
   }
 }

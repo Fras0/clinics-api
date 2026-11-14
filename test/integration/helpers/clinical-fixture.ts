@@ -6,10 +6,11 @@ import request from 'supertest';
 import { localMinutesToInstant } from '../../../src/common/time/clinic-time';
 import { UsersService } from '../../../src/modules/users/users.service';
 import type { AppTestContext } from '../../setup/nest-app';
+import { upcomingMonday } from './horizon-dates';
 
 export const CLINICAL_PASSWORD = 'clinical-pass-1';
 export const TIMEZONE = 'Africa/Cairo';
-export const BOOK_DATE = '2026-09-14';
+export const BOOK_DATE = upcomingMonday(0);
 export const LOGIN_URL = '/api/v1/auth/login';
 export const APPOINTMENTS_URL = '/api/v1/appointments';
 export const MEDICAL_RECORDS_URL = '/api/v1/medical-records';
@@ -18,7 +19,7 @@ let nextSlotMinute = 540;
 
 /** Returns the next half-hour slot on alternating Mondays to avoid booking conflicts. */
 export function nextVisitSlot(): { date: string; startsAt: Date } {
-  const date = nextSlotMinute >= 960 ? '2026-09-21' : '2026-09-14';
+  const date = nextSlotMinute >= 960 ? upcomingMonday(1) : upcomingMonday(0);
   const minute = nextSlotMinute >= 960 ? nextSlotMinute - 420 : nextSlotMinute;
   nextSlotMinute += 30;
   if (nextSlotMinute > 990) {

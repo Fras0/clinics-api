@@ -27,3 +27,29 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Object store for direct radiology and lab-test uploads.
+  # Tag stays pinned; never `latest` or a `*-preview*` tag.
+  rustfs:
+    image: rustfs/rustfs:1.0.5
+    container_name: clinics-rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_ADDRESS: ':9000'
+      RUSTFS_CONSOLE_ADDRESS: ':9001'
+      RUSTFS_VOLUMES: /data
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O - http://127.0.0.1:9000/health || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  rustfs-data:

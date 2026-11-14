@@ -36,6 +36,14 @@ describe('GET /health (integration)', () => {
     process.env['REDIS_URL'] = infra.redis.getConnectionUrl();
     process.env['AUTH_JWT_SECRET'] = 'integration-test-access-secret-0123456789abcdef';
     process.env['AUTH_JWT_RENEWAL_SECRET'] = 'integration-test-renewal-secret-0123456789abcdef';
+    const storageEndpoint = infra.rustfs.getEndpoint();
+    process.env['STORAGE_ENDPOINT'] = storageEndpoint;
+    process.env['STORAGE_PUBLIC_ENDPOINT'] = storageEndpoint;
+    process.env['STORAGE_BUCKET'] = infra.rustfs.getBucket();
+    process.env['STORAGE_REGION'] = 'us-east-1';
+    process.env['STORAGE_FORCE_PATH_STYLE'] = 'true';
+    process.env['STORAGE_ACCESS_KEY'] = infra.rustfs.getAccessKey();
+    process.env['STORAGE_SECRET_KEY'] = infra.rustfs.getSecretKey();
     // Small probe timeout so hang-scenarios respond promptly in tests.
     process.env['HEALTH_PROBE_TIMEOUT_MS'] = '1000';
 

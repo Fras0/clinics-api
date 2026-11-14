@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 
 import { localMinutesToInstant } from '../../src/common/time/clinic-time';
+import { upcomingMonday } from './helpers/horizon-dates';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
   createIntegrationApp,
@@ -18,8 +19,8 @@ const LOGIN_URL = '/api/v1/auth/login';
 const APPOINTMENTS_URL = '/api/v1/appointments';
 const PASSWORD = 'access-pass-1';
 const TIMEZONE = 'Africa/Cairo';
-/** Mondays for seeding many appointments. */
-const BASE_MONDAY = '2026-09-07';
+/** First Monday inside the default 90-day booking horizon. */
+const BASE_MONDAY = upcomingMonday(0);
 
 /**
  * Quickstart Scenario 6 — scope, non-disclosure, and paging (US4).

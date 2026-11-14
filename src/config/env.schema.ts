@@ -29,6 +29,38 @@ export const envSchema = z.object({
   MEDICAL_RECORD_AMENDMENT_WINDOW_HOURS: z.coerce.number().int().positive().default(24),
   FOLLOW_UP_REMINDER_LEAD_DAYS: z.coerce.number().int().positive().default(7),
   CLINICAL_AUDIT_RETENTION_YEARS: z.coerce.number().int().positive().default(7),
+  STORAGE_ENDPOINT: z.url().default('http://localhost:9000'),
+  STORAGE_PUBLIC_ENDPOINT: z.url().optional(),
+  STORAGE_REGION: z.string().min(1).default('us-east-1'),
+  STORAGE_BUCKET: z.string().min(1).default('clinics'),
+  STORAGE_ACCESS_KEY: z.string().min(1).default('rustfsadmin'),
+  STORAGE_SECRET_KEY: z.string().min(1).default('rustfsadmin'),
+  STORAGE_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  STORAGE_PRESIGN_EXPIRY_SECONDS: z.coerce.number().int().positive().default(900),
+  STORAGE_MAX_FILE_SIZE_BYTES: z.coerce.number().int().positive().default(52_428_800),
+  STORAGE_CORS_ORIGINS: z.string().min(1).default('http://localhost:3000'),
+}).superRefine((env, ctx) => {
+  if (env.NODE_ENV !== 'production') {
+    return;
+  }
+  const message = 'rustfsadmin credentials are not allowed when NODE_ENV is production';
+  if (env.STORAGE_ACCESS_KEY === 'rustfsadmin') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['STORAGE_ACCESS_KEY'],
+      message,
+    });
+  }
+  if (env.STORAGE_SECRET_KEY === 'rustfsadmin') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['STORAGE_SECRET_KEY'],
+      message,
+    });
+  }
 });
 
 export type EnvironmentVariables = z.infer<typeof envSchema>;

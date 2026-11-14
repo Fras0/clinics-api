@@ -5,6 +5,7 @@ import type { Role } from '@prisma/client';
 import request from 'supertest';
 
 import { localMinutesToInstant } from '../../src/common/time/clinic-time';
+import { upcomingMonday } from './helpers/horizon-dates';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
   createIntegrationApp,
@@ -17,10 +18,10 @@ const LOGIN_URL = '/api/v1/auth/login';
 const APPOINTMENTS_URL = '/api/v1/appointments';
 const PASSWORD = 'lifecycle-pass-1';
 const TIMEZONE = 'Africa/Cairo';
-/** Mondays inside the booking horizon from 2026-08-25. */
-const DATE_A = '2026-09-14';
-const DATE_B = '2026-09-21';
-const DATE_C = '2026-09-28';
+/** Mondays inside the default 90-day booking horizon. */
+const DATE_A = upcomingMonday(0);
+const DATE_B = upcomingMonday(1);
+const DATE_C = upcomingMonday(2);
 
 /**
  * Quickstart Scenario 5 — lifecycle, history, and cutoff (US4).

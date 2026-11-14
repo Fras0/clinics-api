@@ -34,6 +34,21 @@ export interface ApplicationConfiguration {
   readonly medicalRecordAmendmentWindowHours: number;
   readonly followUpReminderLeadDays: number;
   readonly clinicalAuditRetentionYears: number;
+  readonly storage: StorageConfiguration;
+}
+
+/** Frozen object-store settings. Credentials `rustfsadmin` are rejected in production. */
+export interface StorageConfiguration {
+  readonly endpoint: string;
+  readonly publicEndpoint: string;
+  readonly region: string;
+  readonly bucket: string;
+  readonly accessKey: string;
+  readonly secretKey: string;
+  readonly forcePathStyle: boolean;
+  readonly presignExpirySeconds: number;
+  readonly maxFileSizeBytes: number;
+  readonly corsOrigins: readonly string[];
 }
 
 /** Injection token for the validated configuration snapshot. */
@@ -59,6 +74,22 @@ function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration
     medicalRecordAmendmentWindowHours: env.MEDICAL_RECORD_AMENDMENT_WINDOW_HOURS,
     followUpReminderLeadDays: env.FOLLOW_UP_REMINDER_LEAD_DAYS,
     clinicalAuditRetentionYears: env.CLINICAL_AUDIT_RETENTION_YEARS,
+    storage: Object.freeze({
+      endpoint: env.STORAGE_ENDPOINT,
+      publicEndpoint: env.STORAGE_PUBLIC_ENDPOINT ?? env.STORAGE_ENDPOINT,
+      region: env.STORAGE_REGION,
+      bucket: env.STORAGE_BUCKET,
+      accessKey: env.STORAGE_ACCESS_KEY,
+      secretKey: env.STORAGE_SECRET_KEY,
+      forcePathStyle: env.STORAGE_FORCE_PATH_STYLE,
+      presignExpirySeconds: env.STORAGE_PRESIGN_EXPIRY_SECONDS,
+      maxFileSizeBytes: env.STORAGE_MAX_FILE_SIZE_BYTES,
+      corsOrigins: Object.freeze(
+        env.STORAGE_CORS_ORIGINS.split(',')
+          .map((origin) => origin.trim())
+          .filter((origin) => origin.length > 0),
+      ),
+    }),
   });
 }
 

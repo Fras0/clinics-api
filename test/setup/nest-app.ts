@@ -40,6 +40,14 @@ export async function bootAppAgainst(
   process.env['NODE_ENV'] = process.env['NODE_ENV'] ?? 'test';
   process.env['DATABASE_URL'] = infra.postgres.getConnectionUri();
   process.env['REDIS_URL'] = infra.redis.getConnectionUrl();
+  const storageEndpoint = infra.rustfs.getEndpoint();
+  process.env['STORAGE_ENDPOINT'] = storageEndpoint;
+  process.env['STORAGE_PUBLIC_ENDPOINT'] = storageEndpoint;
+  process.env['STORAGE_BUCKET'] = infra.rustfs.getBucket();
+  process.env['STORAGE_REGION'] = 'us-east-1';
+  process.env['STORAGE_FORCE_PATH_STYLE'] = 'true';
+  process.env['STORAGE_ACCESS_KEY'] = infra.rustfs.getAccessKey();
+  process.env['STORAGE_SECRET_KEY'] = infra.rustfs.getSecretKey();
   for (const [key, value] of Object.entries(TEST_AUTH_ENV)) {
     process.env[key] = value;
   }

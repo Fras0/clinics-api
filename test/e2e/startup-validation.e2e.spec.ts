@@ -145,6 +145,19 @@ const BOOT_ENV: Readonly<Record<string, string>> = {
   AUTH_JWT_RENEWAL_SECRET: 'e2e-test-renewal-secret-0123456789abcdef',
 };
 
+function storageEnv(infra: InfrastructureHandles): Record<string, string> {
+  const endpoint = infra.rustfs.getEndpoint();
+  return {
+    STORAGE_ENDPOINT: endpoint,
+    STORAGE_PUBLIC_ENDPOINT: endpoint,
+    STORAGE_BUCKET: infra.rustfs.getBucket(),
+    STORAGE_REGION: 'us-east-1',
+    STORAGE_FORCE_PATH_STYLE: 'true',
+    STORAGE_ACCESS_KEY: infra.rustfs.getAccessKey(),
+    STORAGE_SECRET_KEY: infra.rustfs.getSecretKey(),
+  };
+}
+
 describe.each([
   {
     label: 'production',
@@ -179,6 +192,7 @@ describe.each([
   it('boots with real stores and answers according to the mounting contract', async () => {
     const server = await runServerUntilListening({
       ...BOOT_ENV,
+      ...storageEnv(infra),
       NODE_ENV: nodeEnv,
       PORT: String(port),
       DATABASE_URL: infra.postgres.getConnectionUri(),
@@ -207,6 +221,25 @@ describe.each([
       await server.stop();
     }
   });
+
+  (nodeEnv === 'production' ? it : it.skip)(
+    'refuses a production boot that still sends rustfsadmin before Nest starts',
+    async () => {
+      const result = await runServer({
+        ...BOOT_ENV,
+        NODE_ENV: 'production',
+        PORT: String(port),
+        DATABASE_URL: infra.postgres.getConnectionUri(),
+        REDIS_URL: infra.redis.getConnectionUrl(),
+        STORAGE_ENDPOINT: infra.rustfs.getEndpoint(),
+        STORAGE_ACCESS_KEY: 'rustfsadmin',
+        STORAGE_SECRET_KEY: 'rustfsadmin',
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.output).toContain('STORAGE_ACCESS_KEY');
+      expect(result.output).not.toContain('Nest application successfully started');
+    },
+  );
 });
 
 /**

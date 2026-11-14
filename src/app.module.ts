@@ -17,10 +17,13 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { ClinicsModule } from './modules/clinics/clinics.module';
 import { DemoModule } from './modules/demo/demo.module';
+import { DiagnosticDiagramsModule } from './modules/diagnostic-diagrams/diagnostic-diagrams.module';
 import { FollowUpsModule } from './modules/follow-ups/follow-ups.module';
 import { HealthModule } from './modules/health/health.module';
 import { MedicalRecordsModule } from './modules/medical-records/medical-records.module';
 import { PrescriptionsModule } from './modules/prescriptions/prescriptions.module';
+import { RadiologyModule } from './modules/radiology/radiology.module';
+import { StorageModule } from './modules/storage/storage.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { SchedulingModule } from './modules/scheduling/scheduling.module';
@@ -67,6 +70,9 @@ import { UsersModule } from './modules/users/users.module';
     MedicalRecordsModule,
     PrescriptionsModule,
     FollowUpsModule,
+    StorageModule,
+    RadiologyModule,
+    DiagnosticDiagramsModule,
     AppointmentsModule,
     HealthModule,
     // Demo validating routes exist only outside production (T029).

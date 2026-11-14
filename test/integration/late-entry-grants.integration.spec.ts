@@ -72,7 +72,7 @@ describe('late entry grants — US1 (integration)', () => {
   });
 
   it('rejects duplicate grant and not-required inside the deadline', async () => {
-    const recentStart = slotAt('2026-09-14', 780);
+    const recentStart = new Date(Date.now() - 60 * 60_000);
     const recentEnd = new Date(recentStart.getTime() + 30 * 60_000);
     const recentId = await harness.client.appointment.create({
       data: {

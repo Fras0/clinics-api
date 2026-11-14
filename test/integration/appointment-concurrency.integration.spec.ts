@@ -5,6 +5,7 @@ import type { Role } from '@prisma/client';
 import request from 'supertest';
 
 import { localMinutesToInstant } from '../../src/common/time/clinic-time';
+import { upcomingMonday } from './helpers/horizon-dates';
 import { AppointmentsService } from '../../src/modules/appointments/appointments.service';
 import { BookingUnavailableError } from '../../src/modules/appointments/errors';
 import { UsersService } from '../../src/modules/users/users.service';
@@ -19,7 +20,7 @@ const LOGIN_URL = '/api/v1/auth/login';
 const APPOINTMENTS_URL = '/api/v1/appointments';
 const PASSWORD = 'concurrency-pass-1';
 const TIMEZONE = 'Africa/Cairo';
-const BOOK_DATE = '2026-09-21'; // Monday
+const BOOK_DATE = upcomingMonday(0);
 /** SC-001 coverage: 20 trials × 10 racers — enough to catch races without multi-minute CI. */
 const CONCURRENCY_TRIALS = 20;
 const RACING_PATIENTS = 10;

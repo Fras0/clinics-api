@@ -5,6 +5,7 @@ import type { Role } from '@prisma/client';
 import request from 'supertest';
 
 import { localMinutesToInstant } from '../../src/common/time/clinic-time';
+import { upcomingMonday } from './helpers/horizon-dates';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
   createIntegrationApp,
@@ -17,8 +18,8 @@ const LOGIN_URL = '/api/v1/auth/login';
 const APPOINTMENTS_URL = '/api/v1/appointments';
 const PASSWORD = 'booking-rules-pass-1';
 const TIMEZONE = 'Africa/Cairo';
-/** Monday 2026-09-14 — well inside the booking horizon from 2026-08-25. */
-const BOOK_DATE = '2026-09-14';
+/** Monday inside the default 90-day booking horizon. */
+const BOOK_DATE = upcomingMonday(0);
 
 /**
  * Quickstart Scenario 4 — booking rules (US3).

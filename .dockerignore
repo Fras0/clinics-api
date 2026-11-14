@@ -1,8 +1,12 @@
 node_modules
 dist
+build
 coverage
 .git
+Dockerfile*
+.dockerignore
 *.log
+*.log*
 .env
 .env.*
 test-results

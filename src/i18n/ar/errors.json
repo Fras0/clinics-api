@@ -66,5 +66,24 @@
     "appointment_already_linked": "هذا الموعد مرتبط بالفعل بموعد متابعة آخر.",
     "substitution_reason_required": "مطلوب سبب عند الحجز مع طبيب مختلف.",
     "patient_substitution_forbidden": "يمكنك ربط موعد مع الطبيب الموصي فقط."
+  },
+  "storage": {
+    "invalid_mime_type": "يُسمح فقط بملفات JPEG وPNG وPDF.",
+    "file_too_large": "الملف فارغ أو أكبر من الحجم المسموح.",
+    "display_name_invalid": "اسم الملف فارغ أو أطول من 255 حرفاً.",
+    "invalid_key": "مفتاح التخزين غير صالح.",
+    "object_not_found": "الملف غير موجود.",
+    "upload_mismatch": "الملف المخزن لا يطابق النوع أو الحجم المعلن.",
+    "unavailable": "تخزين الملفات غير متاح مؤقتاً. يرجى المحاولة بعد قليل."
+  },
+  "radiology": {
+    "not_found": "سجل الأشعة غير موجود.",
+    "wrong_file": "لا يمكن إرفاق هذا الملف بالمريض.",
+    "already_attached": "هذا الملف مرفق بالفعل بسجل أشعة."
+  },
+  "diagrams": {
+    "not_found": "المخطط التشخيصي غير موجود.",
+    "invalid_dataset": "بيانات المخطط غير صالحة.",
+    "band_not_allowed": "نطاق المرجع مسموح فقط على مخطط خطي."
   }
 }

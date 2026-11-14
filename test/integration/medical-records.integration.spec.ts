@@ -16,6 +16,7 @@ import {
   slotAt,
   type ClinicalHarness,
 } from './helpers/clinical-fixture';
+import { upcomingMonday } from './helpers/horizon-dates';
 
 describe('medical records — US1 (integration)', () => {
   jest.setTimeout(300_000);
@@ -160,7 +161,7 @@ async function bookScheduled(
   harness: ClinicalHarness,
   minute: number,
 ): Promise<string> {
-  const startsAt = slotAt('2026-09-21', minute);
+  const startsAt = slotAt(upcomingMonday(1), minute);
   const row = await harness.client.appointment.create({
     data: {
       patientId: harness.actors.patientA.id,

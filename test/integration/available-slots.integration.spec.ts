@@ -5,6 +5,7 @@ import type { Role } from '@prisma/client';
 import request from 'supertest';
 
 import { localMinutesToInstant } from '../../src/common/time/clinic-time';
+import { upcomingMonday } from './helpers/horizon-dates';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
   createIntegrationApp,
@@ -18,8 +19,8 @@ const CLINICS_URL = '/api/v1/clinics';
 const PASSWORD = 'available-slots-pass-1';
 const TZ = 'Africa/Cairo';
 
-/** Monday within the default 90-day horizon from 2026-08-25. */
-const SLOT_DATE = '2026-09-14';
+/** Monday within the default 90-day booking horizon. */
+const SLOT_DATE = upcomingMonday(0);
 
 const ROLE_EMAILS: Readonly<Record<'ADMIN' | 'DOCTOR' | 'PATIENT', string>> = {
   ADMIN: 'slots-admin@example.com',
@@ -277,7 +278,7 @@ describe('available slots — US2 (integration)', () => {
     }
     await client.appointment.createMany({ data: historyRows });
 
-    const queryDate = '2026-09-15'; // Tuesday
+    const queryDate = addUtcDays(SLOT_DATE, 1);
     const started = Date.now();
     const response = await request(app.getHttpServer())
       .get(`/api/v1/doctors/${doctorId}/available-slots`)

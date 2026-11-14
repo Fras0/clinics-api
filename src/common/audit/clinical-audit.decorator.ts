@@ -4,7 +4,9 @@ export type ClinicalAuditResource =
   | 'MEDICAL_RECORD'
   | 'MEDICAL_HISTORY'
   | 'PRESCRIPTION'
-  | 'FOLLOW_UP';
+  | 'FOLLOW_UP'
+  | 'RADIOLOGY_RECORD'
+  | 'DIAGNOSTIC_DIAGRAM';
 
 export const CLINICAL_AUDIT_RESOURCE_KEY = 'clinicalAuditResource';
 

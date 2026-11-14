@@ -12,6 +12,7 @@ import {
   slotAt,
   type ClinicalHarness,
 } from './helpers/clinical-fixture';
+import { upcomingMonday } from './helpers/horizon-dates';
 
 const HISTORY_URL = (patientId: string) => `/api/v1/patients/${patientId}/medical-history`;
 
@@ -28,7 +29,7 @@ describe('medical history paging — US2 (integration)', () => {
     harness = await initClinicalHarness(appRef, 'history-page');
 
     for (let i = 0; i < 25; i += 1) {
-      const date = i < 12 ? '2026-09-14' : '2026-09-21';
+      const date = i < 12 ? upcomingMonday(0) : upcomingMonday(1);
       const minute = 540 + (i % 12) * 30;
       const startsAt = slotAt(date, minute);
       const row = await harness.client.appointment.create({

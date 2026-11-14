@@ -66,5 +66,24 @@
     "appointment_already_linked": "That appointment already satisfies another follow-up.",
     "substitution_reason_required": "A reason is required when booking with a different doctor.",
     "patient_substitution_forbidden": "You may only link an appointment with the recommending doctor."
+  },
+  "storage": {
+    "invalid_mime_type": "Only JPEG, PNG, and PDF files are allowed.",
+    "file_too_large": "The file is empty or larger than the allowed size.",
+    "display_name_invalid": "The file name is empty or longer than 255 characters.",
+    "invalid_key": "The storage key is not valid.",
+    "object_not_found": "The file was not found.",
+    "upload_mismatch": "The stored file does not match the declared type or size.",
+    "unavailable": "File storage is temporarily unavailable. Please try again shortly."
+  },
+  "radiology": {
+    "not_found": "Radiology record not found.",
+    "wrong_file": "This file cannot be attached to the patient.",
+    "already_attached": "This file is already attached to a radiology record."
+  },
+  "diagrams": {
+    "not_found": "Diagnostic diagram not found.",
+    "invalid_dataset": "The chart data is not valid.",
+    "band_not_allowed": "A reference band is only allowed on a line chart."
   }
 }

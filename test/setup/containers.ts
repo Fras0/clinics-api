@@ -3,6 +3,7 @@ import { createServer } from 'node:net';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import Dockerode from 'dockerode';
 import Redis from 'ioredis';
+import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 
 const REDIS_IMAGE = 'redis:7';
 const REDIS_INTERNAL_PORT = 6379;
@@ -20,9 +21,71 @@ export interface StartedRedisInfra {
   stop(): Promise<void>;
 }
 
+export interface StartedRustfsInfra {
+  getEndpoint(): string;
+  getAccessKey(): string;
+  getSecretKey(): string;
+  getBucket(): string;
+  stop(): Promise<void>;
+}
+
 export interface InfrastructureHandles {
   postgres: StartedPostgreSqlContainer;
   redis: StartedRedisInfra;
+  rustfs: StartedRustfsInfra;
+}
+
+const RUSTFS_IMAGE = 'rustfs/rustfs:1.0.5';
+const RUSTFS_ACCESS_KEY = 'clinics-test-access-key';
+const RUSTFS_SECRET_KEY = 'clinics-test-secret-key';
+const RUSTFS_BUCKET = 'clinics';
+
+/**
+ * Real RustFS 1.0.5. Credentials are deliberately not `rustfsadmin` so the same
+ * container can serve NODE_ENV=test and a production boot.
+ */
+class RustfsTestContainer implements StartedRustfsInfra {
+  private constructor(private readonly container: StartedTestContainer) {}
+
+  static async start(): Promise<RustfsTestContainer> {
+    const container = await new GenericContainer(RUSTFS_IMAGE)
+      .withEnvironment({
+        RUSTFS_ACCESS_KEY,
+        RUSTFS_SECRET_KEY,
+        RUSTFS_ADDRESS: ':9000',
+        RUSTFS_CONSOLE_ADDRESS: ':9001',
+        RUSTFS_VOLUMES: '/data',
+      })
+      .withExposedPorts(9000)
+      .withWaitStrategy(Wait.forHttp('/health', 9000).forStatusCode(200))
+      .withStartupTimeout(180_000)
+      .start();
+    return new RustfsTestContainer(container);
+  }
+
+  getEndpoint(): string {
+    return `http://${this.container.getHost()}:${this.container.getMappedPort(9000)}`;
+  }
+
+  getAccessKey(): string {
+    return RUSTFS_ACCESS_KEY;
+  }
+
+  getSecretKey(): string {
+    return RUSTFS_SECRET_KEY;
+  }
+
+  getBucket(): string {
+    return RUSTFS_BUCKET;
+  }
+
+  async stop(): Promise<void> {
+    try {
+      await this.container.stop();
+    } catch {
+      // Already stopped by a suite that proves storage outages.
+    }
+  }
 }
 
 async function findFreeTcpPort(): Promise<number> {
@@ -133,13 +196,14 @@ class PinnedPortRedisContainer implements StartedRedisInfra {
 }
 
 export async function startInfrastructure(): Promise<InfrastructureHandles> {
-  const [postgres, redis] = await Promise.all([
+  const [postgres, redis, rustfs] = await Promise.all([
     new PostgreSqlContainer('postgres:16').start(),
     PinnedPortRedisContainer.start(),
+    RustfsTestContainer.start(),
   ]);
-  return { postgres, redis };
+  return { postgres, redis, rustfs };
 }
 
 export async function stopInfrastructure(handles: InfrastructureHandles): Promise<void> {
-  await Promise.allSettled([handles.redis.stop(), handles.postgres.stop()]);
+  await Promise.allSettled([handles.redis.stop(), handles.postgres.stop(), handles.rustfs.stop()]);
 }
