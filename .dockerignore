@@ -3,10 +3,16 @@ dist
 build
 coverage
 .git
+.gitignore
 Dockerfile*
 .dockerignore
 *.log
 *.log*
 .env
 .env.*
+test
 test-results
+specs
+.cursor
+.specify
+.opencode

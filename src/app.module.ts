@@ -1,4 +1,4 @@
-import { Module, Scope } from '@nestjs/common';
+import { Module, RequestMethod, Scope, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -6,6 +6,8 @@ import { HeaderResolver, I18nJsonLoader, I18nModule, I18nService } from 'nestjs-
 import { join } from 'node:path';
 
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { RateLimitMiddleware } from './common/rate-limit/rate-limit.middleware';
+import { RateLimitService } from './common/rate-limit/rate-limit.service';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { I18nValidationPipe } from './common/pipes/i18n-validation.pipe';
@@ -51,7 +53,7 @@ import { UsersModule } from './modules/users/users.module';
       fallbackLanguage: 'en',
       loader: I18nJsonLoader,
       loaderOptions: {
-        path: join(process.cwd(), 'src', 'i18n'),
+        path: join(__dirname, 'i18n'),
         watch: process.env['NODE_ENV'] !== 'production',
       },
       // Per-request language resolution (FR-018): x-custom-lang first, then
@@ -111,6 +113,12 @@ import { UsersModule } from './modules/users/users.module';
       inject: [ClinicalAuditInterceptor],
       useFactory: (interceptor: ClinicalAuditInterceptor) => interceptor,
     },
+    RateLimitService,
+    RateLimitMiddleware,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RateLimitMiddleware).forRoutes({ path: '*path', method: RequestMethod.ALL });
+  }
+}

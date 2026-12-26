@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -19,6 +20,8 @@ import { CreateClinicDto } from './dto/create-clinic.dto';
 import { ListClinicsQueryDto } from './dto/list-clinics.query-dto';
 import { UpdateClinicDto } from './dto/update-clinic.dto';
 
+@ApiTags('clinics')
+@ApiBearerAuth()
 @Controller('clinics')
 export class ClinicsController {
   constructor(private readonly clinics: ClinicsService) {}
@@ -26,22 +29,38 @@ export class ClinicsController {
   @Roles('ADMIN')
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Create a clinic',
+    description: 'Requires a session credential. Roles: ADMIN.',
+  })
   create(@Body() dto: CreateClinicDto, @CurrentAuth() auth: AuthContext) {
     return this.clinics.create(dto, auth);
   }
 
   @Get()
+  @ApiOperation({
+    summary: 'List clinics',
+    description: 'Requires a session credential.',
+  })
   list(@Query() query: ListClinicsQueryDto) {
     return this.clinics.list(query);
   }
 
   @Get(':clinicId')
+  @ApiOperation({
+    summary: 'Read one clinic',
+    description: 'Requires a session credential.',
+  })
   getById(@Param('clinicId', new ParseUUIDPipe({ version: '4' })) clinicId: string) {
     return this.clinics.getById(clinicId);
   }
 
   @Roles('ADMIN')
   @Patch(':clinicId')
+  @ApiOperation({
+    summary: 'Update a clinic',
+    description: 'Requires a session credential. Roles: ADMIN.',
+  })
   update(
     @Param('clinicId', new ParseUUIDPipe({ version: '4' })) clinicId: string,
     @Body() dto: UpdateClinicDto,

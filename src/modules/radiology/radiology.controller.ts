@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AuditsClinicalAccess } from '../../common/audit/clinical-audit.decorator';
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
@@ -21,6 +22,8 @@ import { ReplaceImpressionDto } from './dto/replace-impression.dto';
 import { SetRadiologyStatusDto } from './dto/set-radiology-status.dto';
 import { RadiologyService } from './radiology.service';
 
+@ApiTags('radiology')
+@ApiBearerAuth()
 @Controller('radiology-records')
 export class RadiologyController {
   constructor(private readonly radiology: RadiologyService) {}
@@ -28,12 +31,20 @@ export class RadiologyController {
   @Roles('DOCTOR', 'ADMIN')
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Attach a radiology record',
+    description: 'Requires a session credential. Roles: DOCTOR, ADMIN.',
+  })
   attach(@Body() dto: CreateRadiologyRecordDto, @CurrentAuth() auth: AuthContext) {
     return this.radiology.attach(dto, auth);
   }
 
   @Roles('DOCTOR', 'ADMIN')
   @Patch(':recordId/impression')
+  @ApiOperation({
+    summary: 'Replace a radiology impression',
+    description: 'Requires a session credential. Roles: DOCTOR, ADMIN.',
+  })
   replaceImpression(
     @Param('recordId', new ParseUUIDPipe({ version: '4' })) recordId: string,
     @Body() dto: ReplaceImpressionDto,
@@ -44,6 +55,10 @@ export class RadiologyController {
 
   @Roles('DOCTOR', 'ADMIN')
   @Patch(':recordId/status')
+  @ApiOperation({
+    summary: 'Set radiology record status',
+    description: 'Requires a session credential. Roles: DOCTOR, ADMIN.',
+  })
   setStatus(
     @Param('recordId', new ParseUUIDPipe({ version: '4' })) recordId: string,
     @Body() dto: SetRadiologyStatusDto,
@@ -53,6 +68,8 @@ export class RadiologyController {
   }
 }
 
+@ApiTags('radiology')
+@ApiBearerAuth()
 @Controller('patients')
 export class RadiologyListController {
   constructor(private readonly radiology: RadiologyService) {}
@@ -60,6 +77,10 @@ export class RadiologyListController {
   @Roles('PATIENT', 'DOCTOR', 'ADMIN')
   @AuditsClinicalAccess('RADIOLOGY_RECORD')
   @Get(':patientId/radiology-records')
+  @ApiOperation({
+    summary: 'List a patient radiology records',
+    description: 'Requires a session credential. Roles: PATIENT, DOCTOR, ADMIN.',
+  })
   list(
     @Param('patientId', new ParseUUIDPipe({ version: '4' })) patientId: string,
     @Query() query: ListRadiologyRecordsQueryDto,

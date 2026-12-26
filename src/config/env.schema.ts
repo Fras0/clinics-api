@@ -42,6 +42,21 @@ export const envSchema = z.object({
   STORAGE_PRESIGN_EXPIRY_SECONDS: z.coerce.number().int().positive().default(900),
   STORAGE_MAX_FILE_SIZE_BYTES: z.coerce.number().int().positive().default(52_428_800),
   STORAGE_CORS_ORIGINS: z.string().min(1).default('http://localhost:3000'),
+  API_DOCS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  RATE_LIMIT_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  RATE_LIMIT_CLINIC_MAX: z.coerce.number().int().positive().default(100),
+  RATE_LIMIT_CREDENTIAL_MAX: z.coerce.number().int().positive().default(5),
+  RATE_LIMIT_DOCS_MAX: z.coerce.number().int().positive().default(300),
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 }).superRefine((env, ctx) => {
   if (env.NODE_ENV !== 'production') {
     return;

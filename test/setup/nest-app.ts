@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
+import { loadConfiguration } from '../../src/config/configuration';
+import { configureHttpApp } from '../../src/configure-http-app';
 import { startInfrastructure, stopInfrastructure, type InfrastructureHandles } from './containers';
 
 export interface AppTestContext {
@@ -38,6 +40,8 @@ export async function bootAppAgainst(
   // ALWAYS rebind to THIS infra — a previous suite in the same worker may have
   // left environment variables pointing at already-stopped stores.
   process.env['NODE_ENV'] = process.env['NODE_ENV'] ?? 'test';
+  process.env['RATE_LIMIT_ENABLED'] = 'false';
+  process.env['API_DOCS_ENABLED'] = 'true';
   process.env['DATABASE_URL'] = infra.postgres.getConnectionUri();
   process.env['REDIS_URL'] = infra.redis.getConnectionUrl();
   const storageEndpoint = infra.rustfs.getEndpoint();
@@ -59,7 +63,7 @@ export async function bootAppAgainst(
     imports: [(await import('../../src/app.module')).AppModule],
   }).compile();
   const app = moduleRef.createNestApplication();
-  app.setGlobalPrefix('api/v1', { exclude: ['health'] });
+  configureHttpApp(app, loadConfiguration());
   await app.init();
   return app;
 }

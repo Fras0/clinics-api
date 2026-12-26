@@ -7,6 +7,7 @@ import {
   type ApplicationConfiguration,
 } from './config/configuration';
 import { AppModule } from './app.module';
+import { configureHttpApp } from './configure-http-app';
 
 async function bootstrap(): Promise<ApplicationConfiguration> {
   // 1. Validate the environment BEFORE anything else — abort non-zero with ONE
@@ -27,7 +28,7 @@ async function bootstrap(): Promise<ApplicationConfiguration> {
 
   // Business routes live under /api/v1; probe endpoints (e.g. GET /health) are
   // exempt and stay on the un-versioned root path (FR-003).
-  app.setGlobalPrefix('api/v1', { exclude: ['health'] });
+  configureHttpApp(app, config);
 
   // No DDL runs at boot (FR-022): schema changes are applied exclusively via
   // explicit `prisma migrate` commands before/alongside deployment.

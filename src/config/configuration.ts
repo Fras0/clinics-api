@@ -35,6 +35,12 @@ export interface ApplicationConfiguration {
   readonly followUpReminderLeadDays: number;
   readonly clinicalAuditRetentionYears: number;
   readonly storage: StorageConfiguration;
+  readonly apiDocsEnabled: boolean;
+  readonly rateLimitEnabled: boolean;
+  readonly rateLimitClinicMax: number;
+  readonly rateLimitCredentialMax: number;
+  readonly rateLimitDocsMax: number;
+  readonly trustProxy: boolean;
 }
 
 /** Frozen object-store settings. Credentials `rustfsadmin` are rejected in production. */
@@ -90,6 +96,12 @@ function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration
           .filter((origin) => origin.length > 0),
       ),
     }),
+    apiDocsEnabled: env.API_DOCS_ENABLED,
+    rateLimitEnabled: env.RATE_LIMIT_ENABLED,
+    rateLimitClinicMax: env.RATE_LIMIT_CLINIC_MAX,
+    rateLimitCredentialMax: env.RATE_LIMIT_CREDENTIAL_MAX,
+    rateLimitDocsMax: env.RATE_LIMIT_DOCS_MAX,
+    trustProxy: env.TRUST_PROXY,
   });
 }
 

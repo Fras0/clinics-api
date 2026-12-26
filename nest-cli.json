@@ -4,6 +4,15 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "tsConfigPath": "tsconfig.build.json",
-    "assets": [{ "include": "i18n/**/*.json", "watchAssets": true }]
+    "assets": [{ "include": "i18n/**/*.json", "watchAssets": true }],
+    "plugins": [
+      {
+        "name": "@nestjs/swagger",
+        "options": {
+          "classValidatorShim": true,
+          "dtoFileNameSuffix": [".dto.ts", ".query-dto.ts", ".entity.ts"]
+        }
+      }
+    ]
   }
 }

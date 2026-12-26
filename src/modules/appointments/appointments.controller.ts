@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -22,6 +23,8 @@ import { ChangeStatusDto } from './dto/change-status.dto';
 import { ListAppointmentsQueryDto } from './dto/list-appointments.query-dto';
 import { RescheduleAppointmentDto } from './dto/reschedule-appointment.dto';
 
+@ApiTags('appointments')
+@ApiBearerAuth()
 @Controller('appointments')
 export class AppointmentsController {
   constructor(
@@ -32,16 +35,28 @@ export class AppointmentsController {
   @Roles('PATIENT', 'RECEPTIONIST')
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Book an appointment',
+    description: 'Requires a session credential. Roles: PATIENT, RECEPTIONIST.',
+  })
   book(@Body() dto: BookAppointmentDto, @CurrentAuth() auth: AuthContext) {
     return this.appointments.book(dto, auth);
   }
 
   @Get()
+  @ApiOperation({
+    summary: 'List appointments',
+    description: 'Requires a session credential.',
+  })
   list(@Query() query: ListAppointmentsQueryDto, @CurrentAuth() auth: AuthContext) {
     return this.appointments.list(query, auth);
   }
 
   @Get(':appointmentId/history')
+  @ApiOperation({
+    summary: 'Read appointment history',
+    description: 'Requires a session credential.',
+  })
   async historyFor(
     @Param('appointmentId', new ParseUUIDPipe({ version: '4' })) appointmentId: string,
     @CurrentAuth() auth: AuthContext,
@@ -51,6 +66,10 @@ export class AppointmentsController {
   }
 
   @Get(':appointmentId')
+  @ApiOperation({
+    summary: 'Read one appointment',
+    description: 'Requires a session credential.',
+  })
   getById(
     @Param('appointmentId', new ParseUUIDPipe({ version: '4' })) appointmentId: string,
     @CurrentAuth() auth: AuthContext,
@@ -60,6 +79,10 @@ export class AppointmentsController {
 
   @Roles('PATIENT', 'RECEPTIONIST', 'ADMIN')
   @Patch(':appointmentId/reschedule')
+  @ApiOperation({
+    summary: 'Reschedule an appointment',
+    description: 'Requires a session credential. Roles: PATIENT, RECEPTIONIST, ADMIN.',
+  })
   reschedule(
     @Param('appointmentId', new ParseUUIDPipe({ version: '4' })) appointmentId: string,
     @Body() dto: RescheduleAppointmentDto,
@@ -70,6 +93,10 @@ export class AppointmentsController {
 
   @Roles('PATIENT', 'DOCTOR', 'RECEPTIONIST', 'ADMIN')
   @Patch(':appointmentId/cancel')
+  @ApiOperation({
+    summary: 'Cancel an appointment',
+    description: 'Requires a session credential. Roles: PATIENT, DOCTOR, RECEPTIONIST, ADMIN.',
+  })
   cancel(
     @Param('appointmentId', new ParseUUIDPipe({ version: '4' })) appointmentId: string,
     @Body() dto: CancelAppointmentDto,
@@ -80,6 +107,10 @@ export class AppointmentsController {
 
   @Roles('DOCTOR', 'ADMIN')
   @Patch(':appointmentId/status')
+  @ApiOperation({
+    summary: 'Change appointment status',
+    description: 'Requires a session credential. Roles: DOCTOR, ADMIN.',
+  })
   changeStatus(
     @Param('appointmentId', new ParseUUIDPipe({ version: '4' })) appointmentId: string,
     @Body() dto: ChangeStatusDto,

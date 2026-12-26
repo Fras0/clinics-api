@@ -9,6 +9,7 @@ import {
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
+import { ApiHideProperty } from '@nestjs/swagger';
 
 import { VitalsDto } from './vitals.dto';
 
@@ -31,6 +32,7 @@ class AmendmentNotEmptyConstraint implements ValidatorConstraintInterface {
 
 /** Boundary DTO for PATCH /medical-records/:recordId (FR-006). */
 export class AmendMedicalRecordDto {
+  @ApiHideProperty()
   @Validate(AmendmentNotEmptyConstraint)
   readonly _amendmentNotEmpty?: undefined;
   @IsOptional()

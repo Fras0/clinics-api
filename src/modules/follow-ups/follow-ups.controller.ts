@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { AuditsClinicalAccess } from '../../common/audit/clinical-audit.decorator';
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
@@ -22,6 +23,8 @@ import { PendingFollowUpsQueryDto } from './dto/pending-follow-ups.query-dto';
 import { FollowUpLinkService } from './follow-up-link.service';
 import { FollowUpsService } from './follow-ups.service';
 
+@ApiTags('follow-ups')
+@ApiBearerAuth()
 @Controller()
 export class FollowUpsController {
   constructor(
@@ -32,6 +35,10 @@ export class FollowUpsController {
   @Roles('DOCTOR')
   @Post('medical-records/:recordId/follow-up')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Flag a follow-up from a medical record',
+    description: 'Requires a session credential. Roles: DOCTOR.',
+  })
   flag(
     @Param('recordId', new ParseUUIDPipe({ version: '4' })) recordId: string,
     @Body() dto: FlagFollowUpDto,
@@ -42,12 +49,20 @@ export class FollowUpsController {
 
   @Roles('RECEPTIONIST', 'ADMIN', 'DOCTOR')
   @Get('follow-ups/pending')
+  @ApiOperation({
+    summary: 'List pending follow-ups',
+    description: 'Requires a session credential. Roles: RECEPTIONIST, ADMIN, DOCTOR.',
+  })
   listPending(@Query() query: PendingFollowUpsQueryDto, @CurrentAuth() auth: AuthContext) {
     return this.followUps.listPending(query, auth);
   }
 
   @Roles('RECEPTIONIST', 'ADMIN', 'PATIENT')
   @Post('follow-ups/:followUpId/link')
+  @ApiOperation({
+    summary: 'Link a follow-up to an appointment',
+    description: 'Requires a session credential. Roles: RECEPTIONIST, ADMIN, PATIENT.',
+  })
   linkFollowUp(
     @Param('followUpId', new ParseUUIDPipe({ version: '4' })) followUpId: string,
     @Body() dto: LinkFollowUpDto,
@@ -58,6 +73,10 @@ export class FollowUpsController {
 
   @Roles('DOCTOR', 'ADMIN')
   @Patch('follow-ups/:followUpId/dismiss')
+  @ApiOperation({
+    summary: 'Dismiss a follow-up',
+    description: 'Requires a session credential. Roles: DOCTOR, ADMIN.',
+  })
   dismiss(
     @Param('followUpId', new ParseUUIDPipe({ version: '4' })) followUpId: string,
     @Body() dto: DismissFollowUpDto,
@@ -68,6 +87,10 @@ export class FollowUpsController {
 
   @AuditsClinicalAccess('FOLLOW_UP')
   @Get('follow-ups/:followUpId')
+  @ApiOperation({
+    summary: 'Read a follow-up',
+    description: 'Requires a session credential.',
+  })
   getById(
     @Param('followUpId', new ParseUUIDPipe({ version: '4' })) followUpId: string,
     @CurrentAuth() auth: AuthContext,

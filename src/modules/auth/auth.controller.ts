@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
@@ -13,12 +14,17 @@ import { RenewDto } from './dto/renew.dto';
  * public (the renewal request is authenticated by the renewal credential
  * itself); /auth/me is protected by the global JwtAuthGuard by default.
  */
+@ApiTags('auth')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Public()
   @Post('register')
+  @ApiOperation({
+    summary: 'Register a patient account',
+    description: 'Public. No session credential is required.',
+  })
   async register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
   }
@@ -26,6 +32,10 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('login')
+  @ApiOperation({
+    summary: 'Sign in with email and password',
+    description: 'Public. No session credential is required.',
+  })
   async login(@Body() dto: LoginDto) {
     return this.auth.login(dto.email, dto.password);
   }
@@ -33,11 +43,20 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('renew')
+  @ApiOperation({
+    summary: 'Renew a session with a renewal credential',
+    description: 'Public. Authenticated by the renewal credential itself.',
+  })
   async renew(@Body() dto: RenewDto) {
     return this.auth.renew(dto.renewalToken);
   }
 
   @Get('me')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Read the current session',
+    description: 'Requires a valid session credential.',
+  })
   async me(@CurrentAuth() auth: AuthContext) {
     return this.auth.me(auth.userId, auth.sessionId);
   }
@@ -49,6 +68,11 @@ export class AuthController {
    */
   @HttpCode(HttpStatus.OK)
   @Post('signout')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Sign out of the current session',
+    description: 'Requires a valid session credential.',
+  })
   async signOut(@CurrentAuth() auth: AuthContext): Promise<{ signedOut: true }> {
     return this.auth.signOut(auth);
   }

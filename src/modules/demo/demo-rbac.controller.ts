@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import type { Role } from '@prisma/client';
 
@@ -13,10 +14,16 @@ import type { AuthContext } from '../../common/guards/jwt-auth.guard';
  * sibling DemoController would override method-level metadata; protected by
  * default like any business route.
  */
+@ApiTags('demo')
+@ApiBearerAuth()
 @Controller('demo')
 export class DemoRbacController {
   @Roles('ADMIN')
   @Get('admin-only')
+  @ApiOperation({
+    summary: 'Probe an admin-only capability',
+    description: 'Requires a session credential. Roles: ADMIN.',
+  })
   adminOnly(@CurrentAuth() auth: AuthContext): { ok: true; role: Role } {
     return { ok: true, role: auth.role };
   }

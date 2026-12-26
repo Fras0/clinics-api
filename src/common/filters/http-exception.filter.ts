@@ -20,7 +20,8 @@ export type ErrorCategory =
   | 'AUTHENTICATION_ERROR'
   | 'CONFLICT'
   | 'FORBIDDEN'
-  | 'SERVICE_UNAVAILABLE';
+  | 'SERVICE_UNAVAILABLE'
+  | 'RATE_LIMITED';
 
 const CATEGORY_VALUES: ReadonlySet<string> = new Set<string>([
   'VALIDATION_ERROR',
@@ -30,6 +31,7 @@ const CATEGORY_VALUES: ReadonlySet<string> = new Set<string>([
   'CONFLICT',
   'FORBIDDEN',
   'SERVICE_UNAVAILABLE',
+  'RATE_LIMITED',
 ]);
 
 const UNPARSEABLE_BODY_SIGNATURES: readonly RegExp[] = [
@@ -56,6 +58,7 @@ const FALLBACK_TEXT: Record<string, string> = {
   CONFLICT: 'The request conflicts with the current state of the resource',
   FORBIDDEN: 'You do not have permission to perform this action',
   SERVICE_UNAVAILABLE: 'The service is temporarily unavailable',
+  RATE_LIMITED: 'Too many requests. Try again shortly.',
 };
 
 /**
@@ -138,6 +141,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
         path: request.originalUrl ?? request.url ?? '/',
       };
     }
+    const retryAfterSeconds = retryAfterSecondsOf(envelope.details);
+    if (retryAfterSeconds !== undefined) {
+      response.setHeader('Retry-After', String(retryAfterSeconds));
+    }
     response.status(envelope.statusCode).json(envelope);
   }
 
@@ -160,7 +167,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
       return {
         ...base,
         statusCode: exception.httpStatus,
-        message: await this.translate(`errors.${exception.i18nKey}`, lang),
+        message: await this.translate(
+          `errors.${exception.i18nKey}`,
+          lang,
+          interpolationArgs(exception.details),
+        ),
         error: exception.errorCategory,
         ...(exception.details !== undefined ? { details: exception.details } : {}),
       };
@@ -245,9 +256,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
     };
   }
 
-  private async translate(key: string, lang: string): Promise<string> {
+  private async translate(
+    key: string,
+    lang: string,
+    args?: Record<string, string | number>,
+  ): Promise<string> {
     try {
-      const result = this.i18n.translate(key, { lang }) as
+      const result = this.i18n.translate(key, { lang, args }) as
         string | Promise<string> | Observable<string>;
       const text = result instanceof Observable ? await firstValueFromCompat(result) : await result;
       if (typeof text === 'string' && text.length > 0 && text !== key) {
@@ -262,6 +277,25 @@ export class HttpExceptionFilter implements ExceptionFilter {
       'An unexpected internal error occurred'
     );
   }
+}
+
+function retryAfterSecondsOf(details: unknown): number | undefined {
+  if (details === null || typeof details !== 'object') {
+    return undefined;
+  }
+  const value = (details as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    return undefined;
+  }
+  return value;
+}
+
+function interpolationArgs(details: unknown): Record<string, string | number> | undefined {
+  const retryAfterSeconds = retryAfterSecondsOf(details);
+  if (retryAfterSeconds === undefined) {
+    return undefined;
+  }
+  return { retryAfterSeconds };
 }
 
 async function firstValueFromCompat(source: Observable<string>): Promise<string> {

@@ -90,5 +90,12 @@
     "range_inverted": "The end date must be on or after the start date.",
     "range_too_long": "The date range must be 366 days or fewer.",
     "clinic_not_found": "Clinic not found."
+  },
+  "rateLimit": {
+    "exceeded": "Too many requests. Try again in {retryAfterSeconds} seconds.",
+    "unavailable": "Sign-in is temporarily unavailable. Please try again shortly."
+  },
+  "docs": {
+    "unavailable": "API documentation is not available."
   }
 }

@@ -1,8 +1,8 @@
 # clinics-api
 
-Clinics platform API — NestJS modular monolith. Delivers **Phase 0–2**: foundation,
-auth/users, and the clinic scheduling & appointment engine (clinics, doctor
-availability, slot discovery, booking with single-occupancy enforcement, lifecycle).
+Clinics platform API — NestJS modular monolith. Delivers foundation, auth/users,
+clinic scheduling, clinical records, file storage, dashboards, an interactive
+API catalog, per-client request limits, and a production Compose package.
 
 ## Prerequisites
 
@@ -17,7 +17,7 @@ npm ci
 
 cp .env.example .env    # then adjust values if needed
 
-docker compose up -d    # postgres:16 on :5432, redis:7 on :6437
+docker compose up -d    # postgres:16 on :5432, redis:7 on :6437, RustFS :9000/:9001
 ```
 
 ### Migrations — explicit command ONLY
@@ -41,7 +41,23 @@ curl -s http://localhost:3000/health
 ```
 
 Business routes are namespaced under `/api/v1`; probe routes (`GET /health`) stay on the
-un-versioned root path.
+un-versioned root path. The interactive catalog is at `/api/docs` (OpenAPI JSON at
+`/api/docs-json`). It never grants access: protected trial calls still need a bearer
+credential.
+
+## Production package
+
+Local `docker compose up -d` starts only the stores and may publish the RustFS console
+on `9001`. Production uses a second Compose file that runs the API with its stores,
+publishes the API port and RustFS `9000` only, and never migrates or seeds on boot:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml exec api npx prisma migrate deploy
+```
+
+Supply production secrets from the environment, including `STORAGE_PUBLIC_ENDPOINT`
+and non-default RustFS credentials.
 
 ## API surface (auth required unless noted)
 
@@ -71,6 +87,19 @@ Optional overrides (defaults shown) — see `.env.example`:
 | `APPOINTMENT_LIST_MAX_PAGE_SIZE`            | `100`   |
 
 Also required: `DATABASE_URL`, `REDIS_URL`, `AUTH_JWT_SECRET`, `AUTH_JWT_RENEWAL_SECRET`.
+
+## Environment (catalog and request limits)
+
+Optional overrides (defaults shown) — see `.env.example`:
+
+| Variable                     | Default |
+| ---------------------------- | ------- |
+| `API_DOCS_ENABLED`           | `true`  |
+| `RATE_LIMIT_ENABLED`         | `true`  |
+| `RATE_LIMIT_CLINIC_MAX`      | `100`   |
+| `RATE_LIMIT_CREDENTIAL_MAX`  | `5`     |
+| `RATE_LIMIT_DOCS_MAX`        | `300`   |
+| `TRUST_PROXY`                | `false` |
 
 ## Quality gates (all required before merge)
 

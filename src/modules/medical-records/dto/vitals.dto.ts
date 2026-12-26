@@ -5,6 +5,7 @@ import {
   Validate,
 } from 'class-validator';
 import { IsInt, IsNumber, IsOptional, Max, Min } from 'class-validator';
+import { ApiHideProperty } from '@nestjs/swagger';
 
 import { VITAL_RANGES } from '../../../common/vitals/vital-ranges';
 
@@ -28,6 +29,7 @@ class BloodPressureOrderConstraint implements ValidatorConstraintInterface {
  * and range-validated against the shared bounds table.
  */
 export class VitalsDto {
+  @ApiHideProperty()
   @Validate(BloodPressureOrderConstraint)
   readonly _bloodPressureOrder?: undefined;
   @IsOptional()
