@@ -27,4 +27,29 @@ export class HealthController {
     res.status(report.status === 'unhealthy' ? 503 : 200);
     return report;
   }
+
+  @Public()
+  @Get('live')
+  @ApiOperation({
+    summary: 'Report process liveness',
+    description: 'Public liveness probe. Does not check dependencies.',
+  })
+  getLive(): { status: 'ok' } {
+    return this.healthService.getLiveReport();
+  }
+
+  @Public()
+  @Get('ready')
+  @ApiOperation({
+    summary: 'Report traffic readiness',
+    description: 'Public readiness probe. Ready only when PostgreSQL and Redis are reachable.',
+  })
+  async getReady(@Res({ passthrough: true }) res: Response): Promise<{
+    status: 'ready' | 'not_ready';
+    components: { database: 'up' | 'down'; cacheLockStore: 'up' | 'down' };
+  }> {
+    const report = await this.healthService.getReadyReport();
+    res.status(report.status === 'ready' ? 200 : 503);
+    return report;
+  }
 }

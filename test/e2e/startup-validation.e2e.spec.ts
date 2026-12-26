@@ -197,6 +197,7 @@ describe.each([
       PORT: String(port),
       DATABASE_URL: infra.postgres.getConnectionUri(),
       REDIS_URL: infra.redis.getConnectionUrl(),
+      ...(nodeEnv === 'production' ? { REDIS_PASSWORD: 'e2e-redis-password' } : {}),
     });
     try {
       expect(server.output()).toContain('Nest application successfully started');
@@ -231,6 +232,7 @@ describe.each([
         PORT: String(port),
         DATABASE_URL: infra.postgres.getConnectionUri(),
         REDIS_URL: infra.redis.getConnectionUrl(),
+        REDIS_PASSWORD: 'e2e-redis-password',
         STORAGE_ENDPOINT: infra.rustfs.getEndpoint(),
         STORAGE_ACCESS_KEY: 'rustfsadmin',
         STORAGE_SECRET_KEY: 'rustfsadmin',

@@ -21,7 +21,8 @@ const COMPOSE_ENV: NodeJS.ProcessEnv = {
   POSTGRES_PASSWORD: 'clinics-prod-pass',
   POSTGRES_DB: 'clinics',
   DATABASE_URL: 'postgresql://clinics:clinics-prod-pass@postgres:5432/clinics',
-  REDIS_URL: 'redis://redis:6379',
+  REDIS_URL: 'redis://:prod-redis-password@redis:6379',
+  REDIS_PASSWORD: 'prod-redis-password',
   AUTH_JWT_SECRET: 'production-smoke-access-secret-0123456789',
   AUTH_JWT_RENEWAL_SECRET: 'production-smoke-renewal-secret-0123456789',
   STORAGE_ENDPOINT: 'http://rustfs:9000',
@@ -211,7 +212,9 @@ describe('production Compose package (e2e)', () => {
     expect(patient.status).toBe(201);
     const patientId = (patient.body['user'] as { id: string }).id;
 
-    const bytes = Buffer.from('prod-smoke-jpeg-bytes');
+    const bytes = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+    ]);
     const permission = await json('/api/v1/storage/upload-permissions', {
       method: 'POST',
       headers: {

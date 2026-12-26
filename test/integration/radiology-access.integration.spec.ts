@@ -5,11 +5,12 @@ import {
   bookAppointment,
   initClinicalHarness,
   provisionUser,
+  setAppointmentStatus,
   slotAt,
   type ClinicalHarness,
 } from './helpers/clinical-fixture';
 import { upcomingMonday } from './helpers/horizon-dates';
-import { authorizeUpload, bodyText } from './helpers/direct-upload';
+import { authorizeUpload, bodyText, withDeclaredTypeBytes } from './helpers/direct-upload';
 import {
   createIntegrationApp,
   destroyIntegrationApp,
@@ -56,6 +57,11 @@ describe('radiology access and downloads (integration)', () => {
       .set('Authorization', `Bearer ${harness.actors.doctorA.token}`)
       .send(scan(older.storageKey, firstBytes, 'older.jpg'))
       .expect(201);
+    const doctorBAppointment = await bookAppointment(harness.app, harness.actors.patientA.token, {
+      doctorId: harness.actors.doctorB.id,
+      clinicId: harness.actors.clinicId,
+      startsAt: slotAt(upcomingMonday(0), 660),
+    });
     const newer = await authorizeUpload(harness.app, harness.actors.doctorB.token, {
       patientId: harness.actors.patientA.id,
       category: 'RADIOLOGY',
@@ -72,6 +78,12 @@ describe('radiology access and downloads (integration)', () => {
         scanType: 'MRI',
       })
       .expect(201);
+    await setAppointmentStatus(
+      harness.app,
+      harness.actors.doctorB.token,
+      doctorBAppointment,
+      'CANCELLED',
+    );
   });
 
   afterAll(async () => {
@@ -149,7 +161,9 @@ describe('radiology access and downloads (integration)', () => {
     firstUrl = archived?.download.url ?? '';
     const downloaded = await fetch(firstUrl);
     expect(downloaded.status).toBe(200);
-    expect(Buffer.from(await downloaded.arrayBuffer())).toEqual(firstBytes);
+    expect(Buffer.from(await downloaded.arrayBuffer())).toEqual(
+      withDeclaredTypeBytes('image/jpeg', firstBytes),
+    );
     expect(downloaded.headers.get('content-disposition')).toContain('older.jpg');
 
     await new Promise((resolve) => setTimeout(resolve, 1_100));

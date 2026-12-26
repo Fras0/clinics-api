@@ -29,9 +29,19 @@ describe('radiology records (integration)', () => {
     expect(migration.code).toBe(0);
     harness = await initClinicalHarness(appRef, 'rad-records');
     await bookAppointment(harness.app, harness.actors.patientA.token, {
-      doctorId: harness.actors.doctorB.id,
+      doctorId: harness.actors.doctorA.id,
       clinicId: harness.actors.clinicId,
       startsAt: slotAt(upcomingMonday(0), 600),
+    });
+    await bookAppointment(harness.app, harness.actors.patientA.token, {
+      doctorId: harness.actors.doctorB.id,
+      clinicId: harness.actors.clinicId,
+      startsAt: slotAt(upcomingMonday(0), 630),
+    });
+    await bookAppointment(harness.app, harness.actors.patientB.token, {
+      doctorId: harness.actors.doctorA.id,
+      clinicId: harness.actors.clinicId,
+      startsAt: slotAt(upcomingMonday(0), 660),
     });
   });
 

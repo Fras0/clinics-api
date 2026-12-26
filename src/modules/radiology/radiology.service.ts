@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { AppointmentStatus, Prisma, type RadiologyRecord } from '@prisma/client';
+import { Prisma, type RadiologyRecord } from '@prisma/client';
 
+import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { buildPage, toSkipTake, type Page } from '../../common/pagination';
@@ -9,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { cleanDisplayName } from '../storage/display-name';
 import { StorageDisplayNameInvalidError, StorageObjectNotFoundError, StorageUploadMismatchError } from '../storage/errors';
 import { StorageService, type DownloadUrlView } from '../storage/storage.service';
+import { matchesDeclaredType } from '../storage/magic-bytes';
 import { mimeForExtension, parseStorageKey } from '../storage/storage-key';
 import type { CreateRadiologyRecordDto } from './dto/create-radiology-record.dto';
 import type { ListRadiologyRecordsQueryDto } from './dto/list-radiology-records.query-dto';
@@ -50,6 +52,9 @@ export class RadiologyService {
     if (patient === null || patient.role !== 'PATIENT') {
       throw new RadiologyNotFoundError();
     }
+    if (auth.role === 'DOCTOR' && !(await isTreatingDoctor(this.prisma, auth.userId, input.patientId))) {
+      throw new RadiologyNotFoundError();
+    }
     const cleaned = cleanDisplayName(input.displayName);
     if (!cleaned.ok) {
       throw new StorageDisplayNameInvalidError();
@@ -60,6 +65,10 @@ export class RadiologyService {
     }
     const expectedMime = mimeForExtension(parsed.ext);
     if (head.mimeType !== input.mimeType || head.mimeType !== expectedMime || head.sizeBytes !== input.sizeBytes) {
+      throw new StorageUploadMismatchError();
+    }
+    const prefix = await this.storage.readObjectPrefix(input.storageKey, 16);
+    if (prefix === undefined || !matchesDeclaredType(prefix, input.mimeType)) {
       throw new StorageUploadMismatchError();
     }
 
@@ -175,9 +184,9 @@ export class RadiologyService {
     if (!visible) {
       throw new RadiologyNotFoundError();
     }
-    const isTreatingDoctor =
-      auth.role === 'DOCTOR' ? await this.isTreatingDoctor(auth.userId, record.patientId) : false;
-    if (!canMutate({ role: auth.role, userId: auth.userId, isTreatingDoctor }, record)) {
+    const treating =
+      auth.role === 'DOCTOR' ? await isTreatingDoctor(this.prisma, auth.userId, record.patientId) : false;
+    if (!canMutate({ role: auth.role, userId: auth.userId, isTreatingDoctor: treating }, record)) {
       throw new ForbiddenAccessError();
     }
     return record;
@@ -197,21 +206,9 @@ export class RadiologyService {
   }
 
   private async scopeFor(patientId: string, auth: AuthContext) {
-    const isTreatingDoctor =
-      auth.role === 'DOCTOR' ? await this.isTreatingDoctor(auth.userId, patientId) : false;
-    return listScope({ role: auth.role, userId: auth.userId, isTreatingDoctor });
-  }
-
-  private async isTreatingDoctor(doctorId: string, patientId: string): Promise<boolean> {
-    const pairing = await this.prisma.appointment.findFirst({
-      where: {
-        doctorId,
-        patientId,
-        status: { not: AppointmentStatus.CANCELLED },
-      },
-      select: { id: true },
-    });
-    return pairing !== null;
+    const treating =
+      auth.role === 'DOCTOR' ? await isTreatingDoctor(this.prisma, auth.userId, patientId) : false;
+    return listScope({ role: auth.role, userId: auth.userId, isTreatingDoctor: treating });
   }
 }
 

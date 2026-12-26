@@ -20,6 +20,7 @@ export interface ApplicationConfiguration {
   readonly port: number;
   readonly databaseUrl: string;
   readonly redisUrl: string;
+  readonly redisPassword: string | undefined;
   readonly healthProbeTimeoutMs: number;
   readonly gracefulShutdownTimeoutMs: number;
   readonly authJwtSecret: string;
@@ -41,6 +42,8 @@ export interface ApplicationConfiguration {
   readonly rateLimitCredentialMax: number;
   readonly rateLimitDocsMax: number;
   readonly trustProxy: boolean;
+  readonly instanceId: string | undefined;
+  readonly otelExporterOtlpEndpoint: string | undefined;
 }
 
 /** Frozen object-store settings. Credentials `rustfsadmin` are rejected in production. */
@@ -66,6 +69,7 @@ function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration
     port: env.PORT,
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
+    redisPassword: env.REDIS_PASSWORD,
     healthProbeTimeoutMs: env.HEALTH_PROBE_TIMEOUT_MS,
     gracefulShutdownTimeoutMs: env.GRACEFUL_SHUTDOWN_TIMEOUT_MS,
     authJwtSecret: env.AUTH_JWT_SECRET,
@@ -102,6 +106,8 @@ function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration
     rateLimitCredentialMax: env.RATE_LIMIT_CREDENTIAL_MAX,
     rateLimitDocsMax: env.RATE_LIMIT_DOCS_MAX,
     trustProxy: env.TRUST_PROXY,
+    instanceId: env.INSTANCE_ID,
+    otelExporterOtlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
   });
 }
 

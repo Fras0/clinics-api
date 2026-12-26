@@ -3,6 +3,8 @@ import { classifyRequest } from '../../src/common/rate-limit/rate-limit.classify
 describe('classifyRequest (unit)', () => {
   it('skips the health probe', () => {
     expect(classifyRequest('GET', '/health')).toBe('skip');
+    expect(classifyRequest('GET', '/health/live')).toBe('skip');
+    expect(classifyRequest('GET', '/health/ready')).toBe('skip');
   });
 
   it('classifies catalog UI, documents, and assets as catalog', () => {

@@ -1,4 +1,8 @@
 import { NestFactory } from '@nestjs/core';
+import helmet from 'helmet';
+
+import { JsonLogger } from './common/logging/json-logger';
+import { startOpenTelemetry } from './observability/otel';
 
 import {
   EnvironmentValidationError,
@@ -24,7 +28,16 @@ async function bootstrap(): Promise<ApplicationConfiguration> {
     process.exit(1);
   }
 
-  const app = await NestFactory.create(AppModule);
+  startOpenTelemetry(config.otelExporterOtlpEndpoint);
+
+  const app = await NestFactory.create(AppModule, {
+    logger: new JsonLogger({ instanceId: config.instanceId, env: config.nodeEnv }),
+  });
+  app.use(
+    helmet({
+      contentSecurityPolicy: config.apiDocsEnabled ? false : undefined,
+    }),
+  );
 
   // Business routes live under /api/v1; probe endpoints (e.g. GET /health) are
   // exempt and stay on the un-versioned root path (FR-003).

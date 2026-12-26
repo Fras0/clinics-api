@@ -4,7 +4,7 @@ import request from 'supertest';
 import { buildStorageKey } from '../../src/modules/storage/storage-key';
 import { bookAppointment, initClinicalHarness, slotAt, type ClinicalHarness } from './helpers/clinical-fixture';
 import { upcomingMonday } from './helpers/horizon-dates';
-import { bodyText, putRawObject, putSigned, rustfsClient } from './helpers/direct-upload';
+import { bodyText, putRawObject, putSigned, rustfsClient, withDeclaredTypeBytes } from './helpers/direct-upload';
 import {
   bootAppAgainst,
   createIntegrationApp,
@@ -40,7 +40,7 @@ describe('storage upload permissions (integration)', () => {
   });
 
   it('issues a JPEG permission, accepts the exact PUT, and confirms the object', async () => {
-    const bytes = Buffer.from('jpeg-payload-right-knee');
+    const bytes = withDeclaredTypeBytes('image/jpeg', Buffer.from('jpeg-payload-right-knee'));
     const started = Date.now();
     const response = await request(harness.app.getHttpServer())
       .post('/api/v1/storage/upload-permissions')
@@ -102,7 +102,7 @@ describe('storage upload permissions (integration)', () => {
   });
 
   it('lets a receptionist with a non-cancelled clinic appointment permission a lab-test PDF', async () => {
-    const bytes = Buffer.from('%PDF-1.4 lab');
+    const bytes = withDeclaredTypeBytes('application/pdf', Buffer.from('%PDF-1.4 lab'));
     const response = await request(harness.app.getHttpServer())
       .post('/api/v1/storage/upload-permissions')
       .set('Authorization', `Bearer ${harness.actors.receptionist.token}`)
@@ -289,7 +289,7 @@ describe('storage upload permissions (integration)', () => {
   });
 
   it('confirms a file at or under 10 MB in under a minute', async () => {
-    const bytes = Buffer.alloc(1024 * 1024, 7);
+    const bytes = Buffer.from(withDeclaredTypeBytes('image/jpeg', Buffer.alloc(1024 * 1024, 7)));
     const started = Date.now();
     const granted = await permission('under-ten-mb.jpg', bytes);
     const put = await putSigned(granted.uploadUrl, granted.headers, bytes);

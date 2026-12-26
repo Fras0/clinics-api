@@ -95,9 +95,10 @@ model User {
   email        String        @unique
   passwordHash String
   role         Role
-  status       AccountStatus @default(ACTIVE)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  status                 AccountStatus @default(ACTIVE)
+  sessionsInvalidBefore  DateTime      @default(dbgenerated("'1970-01-01 00:00:00+00'::timestamptz")) @db.Timestamptz
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
 
   patientProfile PatientProfile?
   doctorProfile  DoctorProfile?

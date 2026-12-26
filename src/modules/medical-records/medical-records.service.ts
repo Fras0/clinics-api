@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { AppointmentStatus, Prisma, type MedicalRecord } from '@prisma/client';
 
+import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { localCalendarDate } from '../../common/time/clinic-time';
@@ -428,25 +429,13 @@ export class MedicalRecordsService {
     patientId: string,
   ): Promise<ClinicalScopeSubject> {
     const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
-    const isTreatingDoctor =
-      auth.role === 'DOCTOR' ? await this.isTreatingDoctor(auth.userId, patientId) : false;
+    const treating =
+      auth.role === 'DOCTOR' ? await isTreatingDoctor(this.prisma, auth.userId, patientId) : false;
     return {
       userId: auth.userId,
       role: auth.role,
       assignedClinicIds,
-      isTreatingDoctor,
+      isTreatingDoctor: treating,
     };
-  }
-
-  private async isTreatingDoctor(doctorId: string, patientId: string): Promise<boolean> {
-    const pairing = await this.prisma.appointment.findFirst({
-      where: {
-        doctorId,
-        patientId,
-        status: { not: 'CANCELLED' },
-      },
-      select: { id: true },
-    });
-    return pairing !== null;
   }
 }

@@ -5,6 +5,8 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { HeaderResolver, I18nJsonLoader, I18nModule, I18nService } from 'nestjs-i18n';
 import { join } from 'node:path';
 
+import { LoggingModule } from './common/logging/logging.module';
+import { RequestLogInterceptor } from './common/logging/request-log.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { RateLimitMiddleware } from './common/rate-limit/rate-limit.middleware';
 import { RateLimitService } from './common/rate-limit/rate-limit.service';
@@ -15,6 +17,7 @@ import { ConfigurationModule } from './config/configuration.module';
 import { parseEnvironment } from './config/env.validation';
 import { ClinicalAuditModule } from './common/audit/clinical-audit.module';
 import { ClinicalAuditInterceptor } from './common/audit/clinical-audit.interceptor';
+import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
 import { DashboardsModule } from './modules/dashboards/dashboards.module';
@@ -62,6 +65,7 @@ import { UsersModule } from './modules/users/users.module';
       logging: false,
     }),
     ConfigurationModule,
+    LoggingModule,
     ScheduleModule.forRoot(),
     RedisModule,
     PrismaModule,
@@ -78,6 +82,7 @@ import { UsersModule } from './modules/users/users.module';
     DiagnosticDiagramsModule,
     AppointmentsModule,
     DashboardsModule,
+    AuditModule,
     HealthModule,
     // Demo validating routes exist only outside production (T029).
     ...(process.env['NODE_ENV'] === 'production' ? [] : [DemoModule]),
@@ -115,6 +120,10 @@ import { UsersModule } from './modules/users/users.module';
     },
     RateLimitService,
     RateLimitMiddleware,
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: RequestLogInterceptor,
+    },
   ],
 })
 export class AppModule implements NestModule {

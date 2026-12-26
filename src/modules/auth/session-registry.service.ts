@@ -128,4 +128,30 @@ export class SessionRegistryService {
       return 'REPLAY';
     });
   }
+
+  /** Marks one session's outstanding renewal credentials REVOKED. Other sessions of the same user stay untouched. */
+  async revokeSession(sessionId: string): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      await tx.renewalCredential.updateMany({
+        where: {
+          sessionId,
+          status: { in: ['ACTIVE', 'ROTATED'] },
+        },
+        data: { status: 'REVOKED' },
+      });
+    });
+  }
+
+  /** Marks every outstanding renewal credential of the user REVOKED. */
+  async revokeAllSessionsForUser(userId: string): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      await tx.renewalCredential.updateMany({
+        where: {
+          userId,
+          status: { in: ['ACTIVE', 'ROTATED'] },
+        },
+        data: { status: 'REVOKED' },
+      });
+    });
+  }
 }

@@ -161,14 +161,57 @@ export class AuthService {
       throw new InvalidRenewalError();
     }
 
-    const replacementJti = randomUUID();
-    const identity = await this.db.user.findUnique({
-      where: { id: claims.sub },
-      select: { role: true },
-    });
-    if (identity === null) {
+    if (record.status === 'REVOKED') {
       this.logger.warn(
-        `auth renewal rejected reason=unknown_user userId=${claims.sub} sessionId=${claims.sid}`,
+        `auth renewal rejected reason=revoked_session userId=${claims.sub} sessionId=${claims.sid}`,
+      );
+      throw new InvalidRenewalError();
+    }
+
+    try {
+      if (await this.revocations.isSessionRevoked(claims.sid)) {
+        this.logger.warn(
+          `auth renewal rejected reason=session_revoked userId=${claims.sub} sessionId=${claims.sid}`,
+        );
+        throw new InvalidRenewalError();
+      }
+    } catch (error) {
+      if (error instanceof InvalidRenewalError) {
+        throw error;
+      }
+      this.logger.warn(
+        `auth renewal rejected reason=revocation_check_unavailable userId=${claims.sub} sessionId=${claims.sid}`,
+      );
+      throw new InvalidRenewalError();
+    }
+
+    const replacementJti = randomUUID();
+    let identity: {
+      role: Role;
+      status: 'ACTIVE' | 'SUSPENDED';
+      sessionsInvalidBefore: Date;
+    } | null;
+    try {
+      identity = await this.db.user.findUnique({
+        where: { id: claims.sub },
+        select: { role: true, status: true, sessionsInvalidBefore: true },
+      });
+    } catch {
+      this.logger.warn(
+        `auth renewal rejected reason=account_unreadable userId=${claims.sub} sessionId=${claims.sid}`,
+      );
+      throw new InvalidRenewalError();
+    }
+    if (
+      identity === null ||
+      identity.status !== 'ACTIVE' ||
+      claims.iat * 1000 < identity.sessionsInvalidBefore.getTime()
+    ) {
+      if (identity?.status === 'SUSPENDED') {
+        await this.registry.revokeAllSessionsForUser(claims.sub);
+      }
+      this.logger.warn(
+        `auth renewal rejected reason=live_account userId=${claims.sub} sessionId=${claims.sid}`,
       );
       throw new InvalidRenewalError();
     }
@@ -200,15 +243,15 @@ export class AuthService {
   }
 
   /**
-   * US3 (FR-005): explicit sign-out blocklists ONLY the presented access
-   * credential, for its remaining validity (TTL = floor(exp − now), clamped to
-   * ≥ 1 s; the registry re-clamps at the boundary). The entry lives in Redis,
-   * so it survives API restarts until natural expiry (FR-006). Session
-   * lineage/renewal records are deliberately untouched (spec Assumptions).
+   * Sign-out blocklists the presented access credential, revokes the session's
+   * renewal lineage in PostgreSQL, and marks the session id revoked for the
+   * access-token lifetime. If any write fails, sign-out does not report success.
    */
   async signOut(auth: AuthContext): Promise<{ signedOut: true }> {
     const ttlSeconds = Math.max(Math.floor(auth.exp - Date.now() / 1000), 1);
     await this.revocations.revoke(auth.jti, auth.sessionId, ttlSeconds);
+    await this.registry.revokeSession(auth.sessionId);
+    await this.revocations.revokeSessionId(auth.sessionId, this.config.authAccessTtlSeconds);
     this.logger.log(
       `event=session_revoked userId=${auth.userId} sessionId=${auth.sessionId} credentialId=${auth.jti} ttlSeconds=${ttlSeconds}`,
     );

@@ -1,9 +1,12 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import helmet from 'helmet';
 
 import { loadConfiguration } from '../../src/config/configuration';
 import { configureHttpApp } from '../../src/configure-http-app';
 import { startInfrastructure, stopInfrastructure, type InfrastructureHandles } from './containers';
+import { applyMigrations } from './migrations';
+import { startOpenTelemetry } from '../../src/observability/otel';
 
 export interface AppTestContext {
   app: INestApplication;
@@ -23,6 +26,11 @@ const TEST_AUTH_ENV: Readonly<Record<string, string>> = {
  */
 export async function createIntegrationApp(env?: Record<string, string>): Promise<AppTestContext> {
   const infra = await startInfrastructure();
+  const migration = await applyMigrations(infra.postgres.getConnectionUri());
+  if (migration.code !== 0) {
+    await stopInfrastructure(infra);
+    throw new Error(`prisma migrate deploy failed: ${migration.output}`);
+  }
   const app = await bootAppAgainst(infra, env);
   return { app, infra };
 }
@@ -59,11 +67,24 @@ export async function bootAppAgainst(
     process.env[key] = value;
   }
 
+  const migration = await applyMigrations(infra.postgres.getConnectionUri());
+  if (migration.code !== 0) {
+    throw new Error(`prisma migrate deploy failed: ${migration.output}`);
+  }
+
+  startOpenTelemetry(process.env['OTEL_EXPORTER_OTLP_ENDPOINT']);
+
   const moduleRef = await Test.createTestingModule({
     imports: [(await import('../../src/app.module')).AppModule],
   }).compile();
   const app = moduleRef.createNestApplication();
-  configureHttpApp(app, loadConfiguration());
+  const config = loadConfiguration();
+  app.use(
+    helmet({
+      contentSecurityPolicy: config.apiDocsEnabled ? false : undefined,
+    }),
+  );
+  configureHttpApp(app, config);
   await app.init();
   return app;
 }

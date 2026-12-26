@@ -23,5 +23,7 @@ COPY prisma ./prisma
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules
 RUN npm prune --omit=dev && npm install prisma@7.9.1 --no-fund --no-audit && npx prisma generate
+RUN chown -R node:node /app
+USER node
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

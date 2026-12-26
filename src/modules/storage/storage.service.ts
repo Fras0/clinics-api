@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { AppointmentStatus } from '@prisma/client';
 
 import { APP_CONFIG, type ApplicationConfiguration } from '../../config/configuration';
+import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { cleanDisplayName } from './display-name';
@@ -14,6 +15,7 @@ import {
   StorageObjectNotFoundError,
   StorageUploadMismatchError,
 } from './errors';
+import { matchesDeclaredType } from './magic-bytes';
 import { OBJECT_STORAGE, type ObjectStorage } from './object-storage';
 import { buildStorageKey, mimeForExtension, parseStorageKey } from './storage-key';
 
@@ -111,6 +113,10 @@ export class StorageService {
     ) {
       throw new StorageUploadMismatchError();
     }
+    const prefix = await this.objects.readPrefix(input.storageKey, 16);
+    if (prefix === undefined || !matchesDeclaredType(prefix, expectedMime)) {
+      throw new StorageUploadMismatchError();
+    }
     return {
       storageKey: input.storageKey,
       category: parsed.category === 'radiology' ? 'RADIOLOGY' : 'LAB_TEST',
@@ -137,6 +143,11 @@ export class StorageService {
     return this.objects.head(key);
   }
 
+  /** Leading bytes used by confirm and radiology attach. Missing object returns undefined. */
+  async readObjectPrefix(key: string, byteCount: number): Promise<Uint8Array | undefined> {
+    return this.objects.readPrefix(key, byteCount);
+  }
+
   private async assertPatientInScope(patientId: string, auth: AuthContext): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: patientId },
@@ -145,7 +156,13 @@ export class StorageService {
     if (user === null || user.role !== 'PATIENT') {
       throw new StorageObjectNotFoundError();
     }
-    if (auth.role === 'DOCTOR' || auth.role === 'ADMIN') {
+    if (auth.role === 'ADMIN') {
+      return;
+    }
+    if (auth.role === 'DOCTOR') {
+      if (!(await isTreatingDoctor(this.prisma, auth.userId, patientId))) {
+        throw new StorageObjectNotFoundError();
+      }
       return;
     }
     if (auth.role === 'RECEPTIONIST') {

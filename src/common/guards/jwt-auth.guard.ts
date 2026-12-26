@@ -11,8 +11,11 @@ import type { Role } from '@prisma/client';
 
 import { RevocationCheckUnavailableError } from '../../modules/auth/errors';
 import { RevocationRegistryService } from '../../modules/auth/revocation-registry.service';
+import { SessionRegistryService } from '../../modules/auth/session-registry.service';
 import { TokenService, type VerifiedAccessClaims } from '../../modules/auth/token.service';
+import { PrismaService } from '../../modules/prisma/prisma.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { setRequestAuthContext } from '../logging/request-context';
 
 /** Verified access-credential claims attached to protected requests. */
 export interface AuthContext {
@@ -49,6 +52,8 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly tokens: TokenService,
     private readonly revocations: RevocationRegistryService,
+    private readonly sessions: SessionRegistryService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -86,6 +91,12 @@ export class JwtAuthGuard implements CanActivate {
         );
         throw unauthorized();
       }
+      if (await this.revocations.isSessionRevoked(claims.sid)) {
+        this.logger.warn(
+          `event=auth_denied reason=session_revoked path=${path} credentialId=${claims.jti}`,
+        );
+        throw unauthorized();
+      }
     } catch (error) {
       if (!(error instanceof RevocationCheckUnavailableError)) {
         throw error; // The revoked-denial above must not be swallowed.
@@ -97,6 +108,46 @@ export class JwtAuthGuard implements CanActivate {
       throw unauthorized();
     }
 
+    let user: {
+      id: string;
+      role: Role;
+      status: 'ACTIVE' | 'SUSPENDED';
+      sessionsInvalidBefore: Date;
+    } | null;
+    try {
+      user = await this.prisma.user.findUnique({
+        where: { id: claims.sub },
+        select: { id: true, role: true, status: true, sessionsInvalidBefore: true },
+      });
+    } catch {
+      this.logger.warn(
+        `event=auth_denied reason=account_unreadable path=${path} credentialId=${claims.jti}`,
+      );
+      throw unauthorized();
+    }
+
+    if (
+      user === null ||
+      user.status !== 'ACTIVE' ||
+      user.role !== claims.role ||
+      claims.iat * 1000 < user.sessionsInvalidBefore.getTime()
+    ) {
+      if (user?.status === 'SUSPENDED') {
+        try {
+          await this.sessions.revokeAllSessionsForUser(user.id);
+        } catch {
+          this.logger.warn(
+            `event=auth_denied reason=session_revoke_failed path=${path} credentialId=${claims.jti}`,
+          );
+          throw unauthorized();
+        }
+      }
+      this.logger.warn(
+        `event=auth_denied reason=live_account path=${path} credentialId=${claims.jti}`,
+      );
+      throw unauthorized();
+    }
+
     request.authContext = {
       userId: claims.sub,
       role: claims.role,
@@ -104,6 +155,11 @@ export class JwtAuthGuard implements CanActivate {
       jti: claims.jti,
       exp: claims.exp,
     };
+    setRequestAuthContext({
+      userId: claims.sub,
+      sessionId: claims.sid,
+      credentialId: claims.jti,
+    });
     return true;
   }
 }

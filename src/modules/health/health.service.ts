@@ -41,6 +41,22 @@ export class HealthService {
     @Inject(APP_CONFIG) private readonly config: ApplicationConfiguration,
   ) {}
 
+  getLiveReport(): { status: 'ok' } {
+    return { status: 'ok' };
+  }
+
+  async getReadyReport(): Promise<{
+    status: 'ready' | 'not_ready';
+    components: { database: ComponentStatus; cacheLockStore: ComponentStatus };
+  }> {
+    const report = await this.getHealthReport();
+    const ready = report.components.database === 'up' && report.components.cacheLockStore === 'up';
+    return {
+      status: ready ? 'ready' : 'not_ready',
+      components: report.components,
+    };
+  }
+
   async getHealthReport(): Promise<HealthReport> {
     const [database, cacheLockStore] = await Promise.all([
       this.withTimeout(this.probeDatabase()),

@@ -99,6 +99,28 @@ export class RustfsObjectStorage implements ObjectStorage, OnModuleInit, OnModul
     }
   }
 
+  async readPrefix(key: string, byteCount: number): Promise<Uint8Array | undefined> {
+    try {
+      const result = await this.internal.send(
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Range: `bytes=0-${Math.max(byteCount, 1) - 1}`,
+        }),
+      );
+      if (result.Body === undefined) {
+        return undefined;
+      }
+      const bytes = await result.Body.transformToByteArray();
+      return bytes.subarray(0, byteCount);
+    } catch (error) {
+      if (isMissingObject(error)) {
+        return undefined;
+      }
+      throw toUnavailable(error);
+    }
+  }
+
   async head(key: string): Promise<ObjectHead | undefined> {
     try {
       const result = await this.internal.send(

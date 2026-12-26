@@ -7,6 +7,9 @@ import { RevocationCheckUnavailableError } from './errors';
 /** Redis key namespace for revoked access credentials (data-model.md §2). */
 export const REVOCATION_KEY_PREFIX = 'auth:revoked';
 
+/** Redis key namespace for a signed-out session lineage (data-model.md). */
+export const SESSION_REVOCATION_KEY_PREFIX = 'auth:revoked-session';
+
 /**
  * Minimal storage port consumed by the registry (contracts/
  * internal-services.md). Bound to `CacheService` by `CACHE_STORE`; unit specs
@@ -19,6 +22,10 @@ export interface RevocationStore {
 
 function keyFor(credentialId: string): string {
   return `${REVOCATION_KEY_PREFIX}:${credentialId}`;
+}
+
+function sessionKeyFor(sessionId: string): string {
+  return `${SESSION_REVOCATION_KEY_PREFIX}:${sessionId}`;
 }
 
 /**
@@ -56,6 +63,36 @@ export class RevocationRegistryService {
     } catch (error) {
       throw new RevocationCheckUnavailableError(
         `lookup failed for credential ${credentialId}`,
+        error,
+      );
+    }
+    return entry !== null;
+  }
+
+  /** Blocklist every access credential of a signed-out session until the access TTL elapses. */
+  async revokeSessionId(sessionId: string, ttlSeconds: number): Promise<void> {
+    const remainingSeconds = Math.floor(ttlSeconds);
+    if (!Number.isFinite(remainingSeconds) || remainingSeconds <= 0) {
+      return;
+    }
+    try {
+      await this.store.set(sessionKeyFor(sessionId), '1', Math.max(remainingSeconds, 1));
+    } catch (error) {
+      throw new RevocationCheckUnavailableError(
+        `session revoke failed for session ${sessionId}`,
+        error,
+      );
+    }
+  }
+
+  /** True iff a live session-revocation entry exists. */
+  async isSessionRevoked(sessionId: string): Promise<boolean> {
+    let entry: string | null;
+    try {
+      entry = await this.store.get(sessionKeyFor(sessionId));
+    } catch (error) {
+      throw new RevocationCheckUnavailableError(
+        `session lookup failed for session ${sessionId}`,
         error,
       );
     }

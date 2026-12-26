@@ -23,7 +23,7 @@ export function classifyRequest(method: string, path: string): RateLimitBucket {
   const verb = method.toUpperCase();
   const pathname = pathnameOf(path);
 
-  if (verb === 'GET' && pathname === '/health') {
+  if (verb === 'GET' && (pathname === '/health' || pathname === '/health/live' || pathname === '/health/ready')) {
     return 'skip';
   }
   if (

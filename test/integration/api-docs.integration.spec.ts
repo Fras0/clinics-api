@@ -25,8 +25,8 @@ interface OpenApiDocument {
 function normalizeNestPath(controllerPath: string, methodPath: string): string {
   const joined = `/${controllerPath}/${methodPath}`.replace(/\/+/g, '/').replace(/\/$/, '');
   const withParams = (joined.length > 0 ? joined : '/').replace(/:([A-Za-z0-9_]+)/g, '{$1}');
-  if (withParams === '/health') {
-    return '/health';
+  if (withParams === '/health' || withParams === '/health/live' || withParams === '/health/ready') {
+    return withParams;
   }
   return `/api/v1${withParams === '/' ? '' : withParams}`;
 }

@@ -115,5 +115,13 @@
     "value": "Chart values must be finite numbers.",
     "points": "Line chart points are not valid.",
     "items": "Chart items are not valid."
+  },
+  "audit": {
+    "patient_id": "Patient id must be a valid UUID",
+    "requester_id": "Requester id must be a valid UUID",
+    "resource": "Resource must be at most 64 characters",
+    "outcome": "Outcome must be GRANTED or REFUSED",
+    "from": "From must be an ISO-8601 instant",
+    "to": "To must be an ISO-8601 instant"
   }
 }

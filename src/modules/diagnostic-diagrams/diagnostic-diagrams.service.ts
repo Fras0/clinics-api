@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
-  AppointmentStatus,
   Prisma,
   type ChartItem,
   type DiagnosticDiagram,
   type LineChartPoint,
 } from '@prisma/client';
 
+import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { buildPage, toSkipTake, type Page } from '../../common/pagination';
@@ -80,6 +80,9 @@ export class DiagnosticDiagramsService {
     if (patient === null || patient.role !== 'PATIENT') {
       throw new DiagramNotFoundError();
     }
+    if (auth.role === 'DOCTOR' && !(await isTreatingDoctor(this.prisma, auth.userId, input.patientId))) {
+      throw new DiagramNotFoundError();
+    }
     const unit = normalizeUnit(input.unit);
     const recordedAt = new Date(input.recordedAt);
     const created = await this.prisma.runInTransaction(async (tx) => {
@@ -139,9 +142,9 @@ export class DiagnosticDiagramsService {
     if (auth.role === 'PATIENT' && auth.userId !== patientId) {
       throw new DiagramNotFoundError();
     }
-    const isTreatingDoctor =
-      auth.role === 'DOCTOR' ? await this.isTreatingDoctor(auth.userId, patientId) : false;
-    const scope = listScope({ role: auth.role, userId: auth.userId, isTreatingDoctor });
+    const treating =
+      auth.role === 'DOCTOR' ? await isTreatingDoctor(this.prisma, auth.userId, patientId) : false;
+    const scope = listScope({ role: auth.role, userId: auth.userId, isTreatingDoctor: treating });
     if (scope === 'none') {
       throw new DiagramNotFoundError();
     }
@@ -183,17 +186,6 @@ export class DiagnosticDiagramsService {
     }
   }
 
-  private async isTreatingDoctor(doctorId: string, patientId: string): Promise<boolean> {
-    const pairing = await this.prisma.appointment.findFirst({
-      where: {
-        doctorId,
-        patientId,
-        status: { not: AppointmentStatus.CANCELLED },
-      },
-      select: { id: true },
-    });
-    return pairing !== null;
-  }
 }
 
 function toView(row: DiagramWithChildren): DiagnosticDiagramView {

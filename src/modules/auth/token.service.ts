@@ -78,7 +78,10 @@ export class TokenService {
 
   verifyAccess(token: string): VerifiedAccessClaims {
     try {
-      const payload = this.jwt.verify<AccessPayload>(token, { secret: this.config.authJwtSecret });
+      const payload = this.jwt.verify<AccessPayload>(token, {
+        secret: this.config.authJwtSecret,
+        algorithms: ['HS256'],
+      });
       return assertAccessClaims(payload);
     } catch (error) {
       if (error instanceof TokenInvalidError) {
@@ -92,6 +95,7 @@ export class TokenService {
     try {
       const payload = this.jwt.verify<RenewalPayload>(token, {
         secret: this.config.authJwtRenewalSecret,
+        algorithms: ['HS256'],
       });
       return assertRenewalClaims(payload);
     } catch (error) {

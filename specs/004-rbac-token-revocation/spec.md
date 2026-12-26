@@ -110,7 +110,7 @@ An authenticated user signs out; their current session credential becomes unusab
 ## Assumptions
 
 - Roles are the fixed four from the user domain spec (ADMIN, DOCTOR, RECEPTIONIST, PATIENT); dynamic/database-managed permissions are out of scope.
-- Sign-out revokes only the presenting credential; remote revocation of a user's other device sessions is a future enhancement.
+- Sign-out ends the renewal lineage of the presenting session: the presented access credential is revoked, earlier access credentials from that session are refused, and the session's renewal credential cannot mint a new pair. Other independent sessions of the same account stay signed in.
 - Publicly accessible capabilities in this phase are limited to registration/sign-in/renewal plus infrastructure probes (e.g., health check).
 - Revocation checking applies to access credentials; renewal-credential revocation is governed by the authentication spec's rotation rules.
 - Performance budget assumes revocation lookups served from a fast in-memory registry rather than the primary database.

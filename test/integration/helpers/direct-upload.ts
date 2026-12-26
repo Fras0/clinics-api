@@ -33,6 +33,36 @@ export async function putSigned(
   return fetch(uploadUrl, { method: 'PUT', headers, body: new Uint8Array(bytes) });
 }
 
+function signatureFor(mimeType: string): Buffer | undefined {
+  if (mimeType === 'image/jpeg') {
+    return Buffer.from([0xff, 0xd8, 0xff]);
+  }
+  if (mimeType === 'image/png') {
+    return Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  }
+  if (mimeType === 'application/pdf') {
+    return Buffer.from('%PDF');
+  }
+  return undefined;
+}
+
+export function withDeclaredTypeBytes(mimeType: string, bytes: Buffer): Buffer {
+  return signedBytes(mimeType, bytes);
+}
+
+function signedBytes(mimeType: string, bytes: Buffer): Buffer {
+  const signature = signatureFor(mimeType);
+  if (signature === undefined) {
+    return bytes;
+  }
+  if (bytes.length < signature.length) {
+    return Buffer.concat([signature, bytes]);
+  }
+  const copy = Buffer.from(bytes);
+  signature.copy(copy);
+  return copy;
+}
+
 export async function authorizeUpload(
   app: INestApplication,
   token: string,
@@ -44,6 +74,7 @@ export async function authorizeUpload(
     bytes: Buffer;
   },
 ): Promise<{ storageKey: string; uploadUrl: string; headers: Record<string, string>; displayName: string; expiresAt: string }> {
+  const bytes = signedBytes(input.mimeType, input.bytes);
   const response = await request(app.getHttpServer())
     .post('/api/v1/storage/upload-permissions')
     .set('Authorization', `Bearer ${token}`)
@@ -51,12 +82,12 @@ export async function authorizeUpload(
       patientId: input.patientId,
       category: input.category,
       mimeType: input.mimeType,
-      sizeBytes: input.bytes.length,
+      sizeBytes: bytes.length,
       displayName: input.displayName,
     })
     .expect(201);
   const headers = response.body.headers as Record<string, string>;
-  const put = await putSigned(response.body.uploadUrl as string, headers, input.bytes);
+  const put = await putSigned(response.body.uploadUrl as string, headers, bytes);
   expect(put.ok).toBe(true);
   await request(app.getHttpServer())
     .post('/api/v1/storage/files/confirm')

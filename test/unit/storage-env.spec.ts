@@ -73,6 +73,7 @@ describe('storage environment credentials (FR-010)', () => {
         NODE_ENV: 'production',
         STORAGE_ACCESS_KEY: 'production-access-value',
         STORAGE_SECRET_KEY: 'production-secret-value',
+        REDIS_PASSWORD: 'production-redis-password',
       }),
     );
     expect(parsed.NODE_ENV).toBe('production');

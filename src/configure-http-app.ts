@@ -4,6 +4,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
 import { I18nService } from 'nestjs-i18n';
 
+import { requestIdMiddleware } from './common/logging/request-id.middleware';
 import { DocsUnavailableError } from './common/rate-limit/errors';
 import { classifyRequest } from './common/rate-limit/rate-limit.classify';
 import { RateLimitMiddleware } from './common/rate-limit/rate-limit.middleware';
@@ -23,7 +24,8 @@ export function configureHttpApp(
   if (config.trustProxy) {
     (app as NestExpressApplication).set('trust proxy', 1);
   }
-  app.setGlobalPrefix('api/v1', { exclude: ['health'] });
+  app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/live', 'health/ready'] });
+  mountRequestId(app);
   mountCatalogRateLimit(app);
 
   if (config.apiDocsEnabled) {
@@ -31,6 +33,13 @@ export function configureHttpApp(
     return;
   }
   mountCatalogOffHandler(app);
+}
+
+function mountRequestId(app: INestApplication): void {
+  const expressApp = (app as NestExpressApplication).getHttpAdapter().getInstance() as {
+    use: (handler: typeof requestIdMiddleware) => void;
+  };
+  expressApp.use(requestIdMiddleware);
 }
 
 function mountCatalog(app: INestApplication): void {

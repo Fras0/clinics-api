@@ -5,6 +5,7 @@ import {
   bookAppointment,
   initClinicalHarness,
   provisionUser,
+  setAppointmentStatus,
   slotAt,
   type ClinicalHarness,
 } from './helpers/clinical-fixture';
@@ -25,6 +26,7 @@ describe('diagnostic diagrams (integration)', () => {
   let appRef: AppTestContext | undefined;
   let harness: ClinicalHarness;
   let unrelatedToken = '';
+  let doctorBAppointmentId = '';
 
   beforeAll(async () => {
     appRef = await createIntegrationApp();
@@ -42,6 +44,11 @@ describe('diagnostic diagrams (integration)', () => {
       doctorId: harness.actors.doctorA.id,
       clinicId: harness.actors.clinicId,
       startsAt: slotAt(upcomingMonday(0), 690),
+    });
+    doctorBAppointmentId = await bookAppointment(harness.app, harness.actors.patientA.token, {
+      doctorId: harness.actors.doctorB.id,
+      clinicId: harness.actors.clinicId,
+      startsAt: slotAt(upcomingMonday(0), 720),
     });
   });
 
@@ -104,6 +111,12 @@ describe('diagnostic diagrams (integration)', () => {
     expect(radar.status).toBe(201);
     expect(radar.body.items).toHaveLength(3);
     expect(radar.body.unit).toBeUndefined();
+    await setAppointmentStatus(
+      harness.app,
+      harness.actors.doctorB.token,
+      doctorBAppointmentId,
+      'CANCELLED',
+    );
   });
 
   it('rejects a series band on a bar chart and every invalid dataset without storing a row', async () => {
