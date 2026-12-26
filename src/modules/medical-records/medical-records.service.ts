@@ -7,6 +7,7 @@ import { localCalendarDate } from '../../common/time/clinic-time';
 import { APP_CONFIG, type ApplicationConfiguration } from '../../config/configuration';
 import { ForbiddenAccessError } from '../auth/errors';
 import { ReceptionistAssignmentsService } from '../clinics/receptionist-assignments.service';
+import { DoctorDayCache } from '../dashboards/doctor-day-cache';
 import { PrismaService } from '../prisma/prisma.service';
 import { canReadClinicalContent, type ClinicalScopeSubject } from './clinical-access';
 import type { AmendMedicalRecordDto } from './dto/amend-medical-record.dto';
@@ -209,6 +210,7 @@ export class MedicalRecordsService {
     private readonly revisions: MedicalRecordRevisionsService,
     private readonly lateEntry: LateEntryService,
     private readonly auditContext: ClinicalAuditContext,
+    private readonly dayCache: DoctorDayCache,
     @Inject(APP_CONFIG) private readonly config: ApplicationConfiguration,
   ) {}
 
@@ -250,8 +252,9 @@ export class MedicalRecordsService {
       }
     }
 
+    let created: MedicalRecordView;
     try {
-      return await this.prisma.runInTransaction(async (tx) => {
+      created = await this.prisma.runInTransaction(async (tx) => {
         let grantId: string | null = null;
         if (!withinDeadline) {
           grantId = (await this.lateEntry.consumeGrantIfPresent(tx, appointment.id)) ?? null;
@@ -260,7 +263,7 @@ export class MedicalRecordsService {
           }
         }
 
-        const created = await tx.medicalRecord.create({
+        const createdRecord = await tx.medicalRecord.create({
           data: {
             appointmentId: appointment.id,
             patientId: appointment.patientId,
@@ -276,7 +279,7 @@ export class MedicalRecordsService {
           include: this.recordInclude(),
         });
 
-        return toMedicalRecordView(created);
+        return toMedicalRecordView(createdRecord);
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -284,6 +287,8 @@ export class MedicalRecordsService {
       }
       throw error;
     }
+    await this.dayCache.bump(appointment.doctorId);
+    return created;
   }
 
   async amend(
@@ -424,9 +429,7 @@ export class MedicalRecordsService {
   ): Promise<ClinicalScopeSubject> {
     const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
     const isTreatingDoctor =
-      auth.role === 'DOCTOR'
-        ? await this.isTreatingDoctor(auth.userId, patientId)
-        : false;
+      auth.role === 'DOCTOR' ? await this.isTreatingDoctor(auth.userId, patientId) : false;
     return {
       userId: auth.userId,
       role: auth.role,

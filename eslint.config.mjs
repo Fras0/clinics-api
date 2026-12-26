@@ -10,7 +10,7 @@ import tseslint from 'typescript-eslint';
  *   blanket `any`/escape-hatch suppressions are rejected (constitution I).
  */
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'prisma/migrations/**'] },
+  { ignores: ['dist/**', 'build/**', 'coverage/**', 'node_modules/**', '**/*.min.js', 'prisma/migrations/**'] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {

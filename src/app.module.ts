@@ -15,6 +15,7 @@ import { ClinicalAuditModule } from './common/audit/clinical-audit.module';
 import { ClinicalAuditInterceptor } from './common/audit/clinical-audit.interceptor';
 import { AuthModule } from './modules/auth/auth.module';
 import { AppointmentsModule } from './modules/appointments/appointments.module';
+import { DashboardsModule } from './modules/dashboards/dashboards.module';
 import { ClinicsModule } from './modules/clinics/clinics.module';
 import { DemoModule } from './modules/demo/demo.module';
 import { DiagnosticDiagramsModule } from './modules/diagnostic-diagrams/diagnostic-diagrams.module';
@@ -74,6 +75,7 @@ import { UsersModule } from './modules/users/users.module';
     RadiologyModule,
     DiagnosticDiagramsModule,
     AppointmentsModule,
+    DashboardsModule,
     HealthModule,
     // Demo validating routes exist only outside production (T029).
     ...(process.env['NODE_ENV'] === 'production' ? [] : [DemoModule]),

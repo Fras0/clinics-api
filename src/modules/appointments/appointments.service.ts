@@ -15,6 +15,7 @@ import { ClinicsService } from '../clinics/clinics.service';
 import { ReceptionistAssignmentsService } from '../clinics/receptionist-assignments.service';
 import { UserNotFoundError } from '../clinics/errors';
 import { FollowUpLinkService } from '../follow-ups/follow-up-link.service';
+import { DoctorDayCache } from '../dashboards/doctor-day-cache';
 import { PrismaService } from '../prisma/prisma.service';
 import { DoctorNotFoundError } from '../scheduling/errors';
 import { generateSlots } from '../scheduling/slot-generation';
@@ -116,6 +117,7 @@ export class AppointmentsService {
     private readonly bookingLock: BookingLockService,
     private readonly history: AppointmentHistoryService,
     private readonly followUpLink: FollowUpLinkService,
+    private readonly dayCache: DoctorDayCache,
     @Inject(APP_CONFIG) private readonly config: ApplicationConfiguration,
   ) {}
 
@@ -142,74 +144,79 @@ export class AppointmentsService {
       await this.throwIfSlotTakenOrUnbookable(input.doctorId, input.startsAt, this.prisma);
     }
 
-    return this.bookingLock.withSlotLock(input.doctorId, matched!.startsAt, async () =>
-      this.prisma.runInTransaction(async (tx) => {
-        const rechecked = await this.findBookableSlot(
-          input.doctorId,
-          input.clinicId,
-          clinic.timezone,
-          matched!.startsAt,
-          new Date(),
-          tx,
-        );
-        if (!rechecked) {
-          await this.throwIfSlotTakenOrUnbookable(input.doctorId, matched!.startsAt, tx);
-        }
+    const booked = await this.bookingLock.withSlotLock(
+      input.doctorId,
+      matched!.startsAt,
+      async () =>
+        this.prisma.runInTransaction(async (tx) => {
+          const rechecked = await this.findBookableSlot(
+            input.doctorId,
+            input.clinicId,
+            clinic.timezone,
+            matched!.startsAt,
+            new Date(),
+            tx,
+          );
+          if (!rechecked) {
+            await this.throwIfSlotTakenOrUnbookable(input.doctorId, matched!.startsAt, tx);
+          }
 
-        const slot = rechecked!;
-        const overlap = await tx.appointment.findFirst({
-          where: {
-            patientId,
-            status: { in: [...ACTIVE_STATUSES] },
-            startsAt: { lt: slot.endsAt },
-            endsAt: { gt: slot.startsAt },
-          },
-          select: { id: true },
-        });
-        if (overlap) {
-          throw new PatientOverlapError();
-        }
-
-        try {
-          const created = await tx.appointment.create({
-            data: {
+          const slot = rechecked!;
+          const overlap = await tx.appointment.findFirst({
+            where: {
               patientId,
-              doctorId: input.doctorId,
-              clinicId: input.clinicId,
-              startsAt: slot.startsAt,
-              endsAt: slot.endsAt,
-              status: 'SCHEDULED',
-              bookedById: auth.userId,
+              status: { in: [...ACTIVE_STATUSES] },
+              startsAt: { lt: slot.endsAt },
+              endsAt: { gt: slot.startsAt },
             },
+            select: { id: true },
           });
+          if (overlap) {
+            throw new PatientOverlapError();
+          }
 
-          await this.history.record(tx, {
-            appointmentId: created.id,
-            type: 'BOOKED',
-            actorId: auth.userId,
-            actorRole: auth.role,
-            fromStatus: null,
-            toStatus: 'SCHEDULED',
-            fromStartsAt: null,
-            toStartsAt: null,
-            reason: null,
-          });
+          try {
+            const created = await tx.appointment.create({
+              data: {
+                patientId,
+                doctorId: input.doctorId,
+                clinicId: input.clinicId,
+                startsAt: slot.startsAt,
+                endsAt: slot.endsAt,
+                status: 'SCHEDULED',
+                bookedById: auth.userId,
+              },
+            });
 
-          return toView(created, clinic.timezone);
-        } catch (error) {
-          if (isUniqueViolation(error)) {
-            if (uniqueViolationTargetsPatientSlot(error)) {
-              throw new PatientOverlapError();
-            }
-            if (uniqueViolationTargetsDoctorSlot(error)) {
+            await this.history.record(tx, {
+              appointmentId: created.id,
+              type: 'BOOKED',
+              actorId: auth.userId,
+              actorRole: auth.role,
+              fromStatus: null,
+              toStatus: 'SCHEDULED',
+              fromStartsAt: null,
+              toStartsAt: null,
+              reason: null,
+            });
+
+            return toView(created, clinic.timezone);
+          } catch (error) {
+            if (isUniqueViolation(error)) {
+              if (uniqueViolationTargetsPatientSlot(error)) {
+                throw new PatientOverlapError();
+              }
+              if (uniqueViolationTargetsDoctorSlot(error)) {
+                throw new SlotAlreadyBookedError();
+              }
               throw new SlotAlreadyBookedError();
             }
-            throw new SlotAlreadyBookedError();
+            throw error;
           }
-          throw error;
-        }
-      }),
+        }),
     );
+    await this.dayCache.bump(booked.doctorId);
+    return booked;
   }
 
   async list(query: ListAppointmentsQuery, auth: AuthContext): Promise<Page<AppointmentView>> {
@@ -283,68 +290,73 @@ export class AppointmentsService {
 
     const previousStartsAt = row.startsAt;
 
-    return this.bookingLock.withSlotLock(row.doctorId, matched.startsAt, async () =>
-      this.prisma.runInTransaction(async (tx) => {
-        const rechecked = await this.findBookableSlot(
-          row.doctorId,
-          row.clinicId,
-          row.clinic.timezone,
-          matched.startsAt,
-          new Date(),
-          tx,
-          appointmentId,
-        );
-        if (!rechecked) {
-          throw new SlotAlreadyBookedError();
-        }
-
-        const overlap = await tx.appointment.findFirst({
-          where: {
-            patientId: row.patientId,
-            id: { not: appointmentId },
-            status: { in: [...ACTIVE_STATUSES] },
-            startsAt: { lt: rechecked.endsAt },
-            endsAt: { gt: rechecked.startsAt },
-          },
-          select: { id: true },
-        });
-        if (overlap) {
-          throw new PatientOverlapError();
-        }
-
-        try {
-          const updated = await tx.appointment.update({
-            where: { id: appointmentId },
-            data: {
-              startsAt: rechecked.startsAt,
-              endsAt: rechecked.endsAt,
-            },
-          });
-
-          await this.history.record(tx, {
+    const rescheduled = await this.bookingLock.withSlotLock(
+      row.doctorId,
+      matched.startsAt,
+      async () =>
+        this.prisma.runInTransaction(async (tx) => {
+          const rechecked = await this.findBookableSlot(
+            row.doctorId,
+            row.clinicId,
+            row.clinic.timezone,
+            matched.startsAt,
+            new Date(),
+            tx,
             appointmentId,
-            type: 'RESCHEDULED',
-            actorId: auth.userId,
-            actorRole: auth.role,
-            fromStatus: 'SCHEDULED',
-            toStatus: 'SCHEDULED',
-            fromStartsAt: previousStartsAt,
-            toStartsAt: rechecked.startsAt,
-            reason: null,
-          });
-
-          return toView(updated, row.clinic.timezone);
-        } catch (error) {
-          if (isUniqueViolation(error)) {
-            if (uniqueViolationTargetsPatientSlot(error)) {
-              throw new PatientOverlapError();
-            }
+          );
+          if (!rechecked) {
             throw new SlotAlreadyBookedError();
           }
-          throw error;
-        }
-      }),
+
+          const overlap = await tx.appointment.findFirst({
+            where: {
+              patientId: row.patientId,
+              id: { not: appointmentId },
+              status: { in: [...ACTIVE_STATUSES] },
+              startsAt: { lt: rechecked.endsAt },
+              endsAt: { gt: rechecked.startsAt },
+            },
+            select: { id: true },
+          });
+          if (overlap) {
+            throw new PatientOverlapError();
+          }
+
+          try {
+            const updated = await tx.appointment.update({
+              where: { id: appointmentId },
+              data: {
+                startsAt: rechecked.startsAt,
+                endsAt: rechecked.endsAt,
+              },
+            });
+
+            await this.history.record(tx, {
+              appointmentId,
+              type: 'RESCHEDULED',
+              actorId: auth.userId,
+              actorRole: auth.role,
+              fromStatus: 'SCHEDULED',
+              toStatus: 'SCHEDULED',
+              fromStartsAt: previousStartsAt,
+              toStartsAt: rechecked.startsAt,
+              reason: null,
+            });
+
+            return toView(updated, row.clinic.timezone);
+          } catch (error) {
+            if (isUniqueViolation(error)) {
+              if (uniqueViolationTargetsPatientSlot(error)) {
+                throw new PatientOverlapError();
+              }
+              throw new SlotAlreadyBookedError();
+            }
+            throw error;
+          }
+        }),
     );
+    await this.dayCache.bump(rescheduled.doctorId);
+    return rescheduled;
   }
 
   async cancel(appointmentId: string, reason: string, auth: AuthContext): Promise<AppointmentView> {
@@ -378,6 +390,7 @@ export class AppointmentsService {
       return next;
     });
 
+    await this.dayCache.bump(updated.doctorId);
     return toView(updated, row.clinic.timezone);
   }
 
@@ -432,6 +445,7 @@ export class AppointmentsService {
       return nextRow;
     });
 
+    await this.dayCache.bump(updated.doctorId);
     return toView(updated, row.clinic.timezone);
   }
 

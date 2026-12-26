@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { ClinicalAuditModule } from '../../common/audit/clinical-audit.module';
 import { ClinicsModule } from '../clinics/clinics.module';
+import { DashboardsModule } from '../dashboards/dashboards.module';
 import { LateEntryController } from './late-entry.controller';
 import { LateEntryService } from './late-entry.service';
 import { MedicalHistoryController } from './medical-history.controller';
@@ -11,7 +12,7 @@ import { MedicalRecordsController } from './medical-records.controller';
 import { MedicalRecordsService } from './medical-records.service';
 
 @Module({
-  imports: [ClinicsModule, ClinicalAuditModule],
+  imports: [ClinicsModule, ClinicalAuditModule, DashboardsModule],
   controllers: [MedicalRecordsController, MedicalHistoryController, LateEntryController],
   providers: [
     MedicalRecordsService,

@@ -85,5 +85,10 @@
     "not_found": "Diagnostic diagram not found.",
     "invalid_dataset": "The chart data is not valid.",
     "band_not_allowed": "A reference band is only allowed on a line chart."
+  },
+  "dashboards": {
+    "range_inverted": "The end date must be on or after the start date.",
+    "range_too_long": "The date range must be 366 days or fewer.",
+    "clinic_not_found": "Clinic not found."
   }
 }

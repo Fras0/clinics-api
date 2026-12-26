@@ -97,6 +97,13 @@
     "impression_length": "Impression must be at most 4000 characters.",
     "status": "Status must be AVAILABLE or ARCHIVED."
   },
+  "dashboards": {
+    "date": "Date must be a real calendar date in YYYY-MM-DD format.",
+    "start_date": "Start date must be a real calendar date in YYYY-MM-DD format.",
+    "end_date": "End date must be a real calendar date in YYYY-MM-DD format.",
+    "clinic_id": "Clinic id must be a valid UUID.",
+    "force_refresh": "Refresh must be true or false."
+  },
   "diagrams": {
     "patient_id": "Patient id must be a valid UUID.",
     "test_name": "Test name must be between 1 and 120 characters.",
