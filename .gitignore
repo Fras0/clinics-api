@@ -33,3 +33,9 @@ prisma/*.db
 
 # Test artifacts
 test-results/
+
+# AI / Spec-kit tooling
+.cursor/
+.opencode/
+.specify/
+specs/
