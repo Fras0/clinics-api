@@ -4,6 +4,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 import type { StartTimeCount } from './dashboard-utilization';
 
 export interface AnalyticsQueryScope {
+  readonly tenantId: string;
   readonly startDate: string;
   readonly endDate: string;
   readonly clinicId: string | null;
@@ -93,7 +94,9 @@ export async function loadVisitAggregates(
       ), 0)::float8 AS "bookedMinutes"
     FROM "Appointment" a
     INNER JOIN "Clinic" c ON c."id" = a."clinicId"
-    WHERE a."startsAt" >= ${scope.earliest}
+    WHERE a."tenantId" = ${scope.tenantId}::uuid
+      AND c."tenantId" = ${scope.tenantId}::uuid
+      AND a."startsAt" >= ${scope.earliest}
       AND a."startsAt" < ${scope.latest}
       AND (a."startsAt" AT TIME ZONE c."timezone")::date >= ${scope.startDate}::date
       AND (a."startsAt" AT TIME ZONE c."timezone")::date <= ${scope.endDate}::date
@@ -119,7 +122,9 @@ export async function loadPopularStartTimes(
       COUNT(*)::int AS "count"
     FROM "Appointment" a
     INNER JOIN "Clinic" c ON c."id" = a."clinicId"
-    WHERE a."startsAt" >= ${scope.earliest}
+    WHERE a."tenantId" = ${scope.tenantId}::uuid
+      AND c."tenantId" = ${scope.tenantId}::uuid
+      AND a."startsAt" >= ${scope.earliest}
       AND a."startsAt" < ${scope.latest}
       AND (a."startsAt" AT TIME ZONE c."timezone")::date >= ${scope.startDate}::date
       AND (a."startsAt" AT TIME ZONE c."timezone")::date <= ${scope.endDate}::date

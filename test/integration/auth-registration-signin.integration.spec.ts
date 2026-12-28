@@ -4,6 +4,8 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import request from 'supertest';
 
 import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -13,6 +15,7 @@ import { applyMigrations } from '../setup/migrations';
 const REGISTER_URL = '/api/v1/auth/register';
 
 const VALID_REGISTRATION = {
+  tenantSlug: DEFAULT_TENANT_SLUG,
   email: 'Sara@Example.com',
   password: 'patient-pass-1',
   fullName: 'Sara Ahmed',
@@ -75,7 +78,7 @@ describe('POST /auth/register — patient self-registration (integration)', () =
     expect(response.body.tokens.renewalToken).toBeTruthy();
 
     const stored = await client.user.findUniqueOrThrow({
-      where: { email: 'sara@example.com' },
+      where: { tenantId_email: { tenantId: DEFAULT_TENANT_ID, email: 'sara@example.com' } },
       include: { patientProfile: true },
     });
     expect(stored.role).toBe('PATIENT');
@@ -184,7 +187,7 @@ describe('POST /auth/login + GET /auth/me — credential sign-in (integration)',
 
     const response = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'sara@example.com', password: 'patient-pass-1' })
+      .send({ email: 'sara@example.com', password: 'patient-pass-1', tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
 
     expect(response.body.user).toMatchObject({ id: userId, role: 'PATIENT' });
@@ -198,18 +201,18 @@ describe('POST /auth/login + GET /auth/me — credential sign-in (integration)',
 
     const unknownEmail = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'ghost@example.com', password: 'whatever-pass' })
+      .send({ email: 'ghost@example.com', password: 'whatever-pass', tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(401);
 
     const wrongPassword = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'Sara@Example.com', password: 'wrong-password' })
+      .send({ email: 'Sara@Example.com', password: 'wrong-password', tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(401);
 
     await client.user.updateMany({ data: { status: 'SUSPENDED' } });
     const suspendedAccount = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'sara@example.com', password: 'patient-pass-1' })
+      .send({ email: 'sara@example.com', password: 'patient-pass-1', tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(401);
 
     expect(withoutTimestamp(unknownEmail.body)).toEqual(withoutTimestamp(wrongPassword.body));
@@ -223,7 +226,7 @@ describe('POST /auth/login + GET /auth/me — credential sign-in (integration)',
     await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .set('x-custom-lang', 'ar')
-      .send({ email: 'ghost@example.com', password: 'whatever-pass' })
+      .send({ email: 'ghost@example.com', password: 'whatever-pass', tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(401)
       .expect((res) => {
         expect(res.body.message).toBe('البريد الإلكتروني أو كلمة المرور غير صحيحة');
@@ -234,7 +237,7 @@ describe('POST /auth/login + GET /auth/me — credential sign-in (integration)',
     const userId = await registerSara();
     const loginResponse = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'sara@example.com', password: 'patient-pass-1' })
+      .send({ email: 'sara@example.com', password: 'patient-pass-1', tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     const accessToken: string = loginResponse.body.tokens.accessToken;
 

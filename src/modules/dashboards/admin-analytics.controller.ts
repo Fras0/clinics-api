@@ -1,7 +1,9 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { AdminAnalyticsService } from './admin-analytics.service';
 import { AdminAnalyticsQueryDto } from './dto/admin-analytics.query-dto';
 
@@ -17,7 +19,7 @@ export class AdminAnalyticsController {
     summary: 'Read clinic analytics',
     description: 'Requires a session credential. Roles: ADMIN.',
   })
-  getAnalytics(@Query() query: AdminAnalyticsQueryDto) {
-    return this.analytics.getReview(query, new Date());
+  getAnalytics(@Query() query: AdminAnalyticsQueryDto, @CurrentAuth() auth: AuthContext) {
+    return this.analytics.getReview(auth, query, new Date());
   }
 }

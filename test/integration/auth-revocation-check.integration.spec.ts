@@ -6,6 +6,7 @@ import request from 'supertest';
 
 import { CacheService } from '../../src/modules/redis/redis.service';
 import {
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -16,6 +17,7 @@ const REGISTER_URL = '/api/v1/auth/register';
 const ME_URL = '/api/v1/auth/me';
 
 const VALID_REGISTRATION = {
+  tenantSlug: DEFAULT_TENANT_SLUG,
   email: 'revocation-check@example.com',
   password: 'patient-pass-1',
   fullName: 'Revocation Checker',

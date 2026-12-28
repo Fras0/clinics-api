@@ -83,54 +83,57 @@ describe('DoctorDayCache', () => {
 
   it('reads a missing generation as 0 and returns null on a miss', async () => {
     const { cache, days } = harness();
-    await expect(days.read('doctor-1', 'today')).resolves.toBeNull();
-    expect(cache.gets).toContain('dash:doctor:doctor-1:gen');
-    expect(cache.gets).toContain('dash:doctor:doctor-1:v:0:scope:today');
+    await expect(days.read('tenant-1', 'doctor-1', 'today')).resolves.toBeNull();
+    expect(cache.gets).toContain('dash:doctor:tenant-1:doctor-1:gen');
+    expect(cache.gets).toContain('dash:doctor:tenant-1:doctor-1:v:0:scope:today');
   });
 
   it('returns the stored view for today and for a named date at the current generation', async () => {
     const { cache, days } = harness();
     const today = view('2026-06-02T15:00:00.000Z', 'Today');
     const dated = view('2026-06-01T15:00:00.000Z', 'Dated');
-    await days.write('doctor-1', 'today', today);
-    await days.write('doctor-1', 'date:2026-06-01', dated);
+    await days.write('tenant-1', 'doctor-1', 'today', today);
+    await days.write('tenant-1', 'doctor-1', 'date:2026-06-01', dated);
 
-    expect(cache.values.get('dash:doctor:doctor-1:v:0:scope:today')?.ttl).toBe(60);
-    expect(cache.values.get('dash:doctor:doctor-1:v:0:scope:date:2026-06-01')?.ttl).toBe(60);
-    const todayStored = cache.values.get('dash:doctor:doctor-1:v:0:scope:today')?.value ?? '';
+    expect(cache.values.get('dash:doctor:tenant-1:doctor-1:v:0:scope:today')?.ttl).toBe(60);
+    expect(cache.values.get('dash:doctor:tenant-1:doctor-1:v:0:scope:date:2026-06-01')?.ttl).toBe(
+      60,
+    );
+    const todayStored =
+      cache.values.get('dash:doctor:tenant-1:doctor-1:v:0:scope:today')?.value ?? '';
     expect(todayStored).toContain('2026-06-02T15:00:00.000Z');
 
-    await expect(days.read('doctor-1', 'today')).resolves.toEqual(today);
-    await expect(days.read('doctor-1', 'date:2026-06-01')).resolves.toEqual(dated);
+    await expect(days.read('tenant-1', 'doctor-1', 'today')).resolves.toEqual(today);
+    await expect(days.read('tenant-1', 'doctor-1', 'date:2026-06-01')).resolves.toEqual(dated);
   });
 
   it('bumps the generation counter and leaves older copies in place', async () => {
     const { cache, days } = harness();
     const first = view('2026-06-02T15:00:00.000Z');
-    await days.write('doctor-1', 'today', first);
-    await days.bump('doctor-1');
+    await days.write('tenant-1', 'doctor-1', 'today', first);
+    await days.bump('tenant-1', 'doctor-1');
 
-    expect(cache.increments).toEqual(['dash:doctor:doctor-1:gen']);
-    expect(cache.values.get('dash:doctor:doctor-1:v:0:scope:today')?.value).toContain(
+    expect(cache.increments).toEqual(['dash:doctor:tenant-1:doctor-1:gen']);
+    expect(cache.values.get('dash:doctor:tenant-1:doctor-1:v:0:scope:today')?.value).toContain(
       '2026-06-02T15:00:00.000Z',
     );
-    expect(cache.values.get('dash:doctor:doctor-1:gen')?.ttl).toBeUndefined();
-    await expect(days.read('doctor-1', 'today')).resolves.toBeNull();
+    expect(cache.values.get('dash:doctor:tenant-1:doctor-1:gen')?.ttl).toBeUndefined();
+    await expect(days.read('tenant-1', 'doctor-1', 'today')).resolves.toBeNull();
 
     const second = view('2026-06-02T15:01:00.000Z');
-    await days.write('doctor-1', 'today', second);
-    expect(cache.values.get('dash:doctor:doctor-1:v:1:scope:today')?.ttl).toBe(60);
-    await expect(days.read('doctor-1', 'today')).resolves.toEqual(second);
+    await days.write('tenant-1', 'doctor-1', 'today', second);
+    expect(cache.values.get('dash:doctor:tenant-1:doctor-1:v:1:scope:today')?.ttl).toBe(60);
+    await expect(days.read('tenant-1', 'doctor-1', 'today')).resolves.toEqual(second);
   });
 
   it('fails open when the store is unavailable', async () => {
     const { cache, days } = harness();
     cache.fail = true;
-    await expect(days.read('doctor-1', 'today')).resolves.toBeNull();
+    await expect(days.read('tenant-1', 'doctor-1', 'today')).resolves.toBeNull();
     await expect(
-      days.write('doctor-1', 'today', view('2026-06-02T15:00:00.000Z')),
+      days.write('tenant-1', 'doctor-1', 'today', view('2026-06-02T15:00:00.000Z')),
     ).resolves.toBeUndefined();
-    await expect(days.bump('doctor-1')).resolves.toBeUndefined();
+    await expect(days.bump('tenant-1', 'doctor-1')).resolves.toBeUndefined();
   });
 
   it('never shares a copy across doctors or scopes', async () => {
@@ -138,16 +141,40 @@ describe('DoctorDayCache', () => {
     const scopes: DoctorDayScope[] = ['today', 'date:2026-06-02'];
     for (const doctorId of ['doctor-1', 'doctor-2']) {
       for (const scope of scopes) {
-        await days.write(doctorId, scope, view(`2026-06-02T15:00:00.000Z`, `${doctorId}:${scope}`));
+        await days.write(
+          'tenant-1',
+          doctorId,
+          scope,
+          view(`2026-06-02T15:00:00.000Z`, `${doctorId}:${scope}`),
+        );
       }
     }
     const keys = [...cache.values.keys()].filter((key) => key.includes(':scope:'));
     expect(new Set(keys).size).toBe(4);
-    await expect(days.read('doctor-1', 'today')).resolves.toMatchObject({
+    await expect(days.read('tenant-1', 'doctor-1', 'today')).resolves.toMatchObject({
       clinics: [expect.objectContaining({ clinicName: 'doctor-1:today' })],
     });
-    await expect(days.read('doctor-2', 'date:2026-06-02')).resolves.toMatchObject({
+    await expect(days.read('tenant-1', 'doctor-2', 'date:2026-06-02')).resolves.toMatchObject({
       clinics: [expect.objectContaining({ clinicName: 'doctor-2:date:2026-06-02' })],
     });
+  });
+
+  it('isolates cached views and generation bumps across tenants', async () => {
+    const { cache, days } = harness();
+    const viewA = view('2026-06-02T15:00:00.000Z', 'Tenant A Clinic');
+    const viewB = view('2026-06-02T15:00:00.000Z', 'Tenant B Clinic');
+
+    await days.write('tenant-a', 'doctor-1', 'today', viewA);
+    await days.write('tenant-b', 'doctor-1', 'today', viewB);
+
+    expect(cache.values.has('dash:doctor:tenant-a:doctor-1:v:0:scope:today')).toBe(true);
+    expect(cache.values.has('dash:doctor:tenant-b:doctor-1:v:0:scope:today')).toBe(true);
+
+    await expect(days.read('tenant-a', 'doctor-1', 'today')).resolves.toEqual(viewA);
+    await expect(days.read('tenant-b', 'doctor-1', 'today')).resolves.toEqual(viewB);
+
+    await days.bump('tenant-a', 'doctor-1');
+    await expect(days.read('tenant-a', 'doctor-1', 'today')).resolves.toBeNull();
+    await expect(days.read('tenant-b', 'doctor-1', 'today')).resolves.toEqual(viewB);
   });
 });

@@ -12,6 +12,7 @@ import { TokenInvalidError } from './errors';
 export interface AccessClaims {
   sub: string;
   role: Role;
+  tid: string | null;
   sid: string;
   jti: string;
 }
@@ -38,7 +39,13 @@ interface RenewalPayload extends RenewalClaims {
   exp?: number;
 }
 
-const ROLES: ReadonlySet<string> = new Set<Role>(['ADMIN', 'DOCTOR', 'RECEPTIONIST', 'PATIENT']);
+const ROLES: ReadonlySet<string> = new Set<Role>([
+  'SUPER_ADMIN',
+  'ADMIN',
+  'DOCTOR',
+  'RECEPTIONIST',
+  'PATIENT',
+]);
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
@@ -118,10 +125,12 @@ function assertAccessClaims(payload: unknown): VerifiedAccessClaims {
   }
   const candidate = payload as Partial<AccessPayload>;
   const role = candidate.role;
+  const tid = candidate.tid;
   if (
     !isNonEmptyString(candidate.sub) ||
     !isNonEmptyString(candidate.sid) ||
     !isNonEmptyString(candidate.jti) ||
+    (tid !== null && !isNonEmptyString(tid)) ||
     typeof role !== 'string' ||
     !ROLES.has(role) ||
     typeof candidate.iat !== 'number' ||
@@ -133,6 +142,7 @@ function assertAccessClaims(payload: unknown): VerifiedAccessClaims {
     sub: candidate.sub,
     sid: candidate.sid,
     jti: candidate.jti,
+    tid,
     role,
     iat: candidate.iat,
     exp: candidate.exp,

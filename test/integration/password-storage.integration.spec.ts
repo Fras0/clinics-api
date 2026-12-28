@@ -9,6 +9,7 @@ import {
   type InfrastructureHandles,
 } from '../setup/containers';
 import { applyMigrations } from '../setup/migrations';
+import { DEFAULT_TENANT_ID } from '../setup/nest-app';
 
 function newClient(url: string): PrismaClient {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
@@ -49,6 +50,7 @@ describe('stored credential material over real rows (integration)', () => {
   it('persists only irreversible hashes — never the plaintext (FR-004)', async () => {
     const plaintext = 'SharedSecret1!';
     await service.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email: 'hash-a@test.com',
       password: plaintext,
       role: 'PATIENT',
@@ -61,7 +63,9 @@ describe('stored credential material over real rows (integration)', () => {
     expect(raw).toHaveLength(1);
     const serialized = JSON.stringify(raw[0]).toLowerCase();
     expect(serialized).not.toContain(plaintext.toLowerCase());
-    const stored = await client.user.findUniqueOrThrow({ where: { email: 'hash-a@test.com' } });
+    const stored = await client.user.findUniqueOrThrow({
+      where: { tenantId_email: { tenantId: DEFAULT_TENANT_ID, email: 'hash-a@test.com' } },
+    });
     expect(stored.passwordHash).toMatch(/^\$2[aby]\$\d{2}\$/);
     expect(stored.passwordHash).not.toEqual(plaintext);
   });
@@ -69,18 +73,24 @@ describe('stored credential material over real rows (integration)', () => {
   it('stores distinct hashes for two accounts sharing one password (SC-002)', async () => {
     const shared = 'SamePassword1!';
     await service.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email: 'twin-one@test.com',
       password: shared,
       role: 'RECEPTIONIST',
     });
     await service.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email: 'twin-two@test.com',
       password: shared,
       role: 'RECEPTIONIST',
     });
     const [one, two] = await Promise.all([
-      client.user.findUniqueOrThrow({ where: { email: 'twin-one@test.com' } }),
-      client.user.findUniqueOrThrow({ where: { email: 'twin-two@test.com' } }),
+      client.user.findUniqueOrThrow({
+        where: { tenantId_email: { tenantId: DEFAULT_TENANT_ID, email: 'twin-one@test.com' } },
+      }),
+      client.user.findUniqueOrThrow({
+        where: { tenantId_email: { tenantId: DEFAULT_TENANT_ID, email: 'twin-two@test.com' } },
+      }),
     ]);
     expect(one.passwordHash).not.toEqual(two.passwordHash);
     await expect(hasher.verify(shared, one.passwordHash)).resolves.toBe(true);
@@ -90,13 +100,14 @@ describe('stored credential material over real rows (integration)', () => {
   it('round-trips verification against persisted values', async () => {
     const plaintext = 'RoundTrip1!!';
     await service.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email: 'roundtrip@test.com',
       password: plaintext,
       role: 'DOCTOR',
       profile: { fullName: 'Round Trip', specialty: 'Neurology' },
     });
     const stored = await client.user.findUniqueOrThrow({
-      where: { email: 'roundtrip@test.com' },
+      where: { tenantId_email: { tenantId: DEFAULT_TENANT_ID, email: 'roundtrip@test.com' } },
     });
     await expect(hasher.verify(plaintext, stored.passwordHash)).resolves.toBe(true);
     await expect(hasher.verify('NotThePassword!', stored.passwordHash)).resolves.toBe(false);

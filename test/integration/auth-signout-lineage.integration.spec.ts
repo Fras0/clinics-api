@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
 import {
+  DEFAULT_TENANT_SLUG,
   bootAppAgainst,
   createIntegrationApp,
   destroyIntegrationApp,
@@ -30,6 +31,7 @@ describe('auth sign-out ends the session lineage (integration)', () => {
     await request(app.getHttpServer())
       .post(REGISTER_URL)
       .send({
+        tenantSlug: DEFAULT_TENANT_SLUG,
         email,
         password: PASSWORD,
         fullName: 'Lineage Tester',
@@ -41,7 +43,7 @@ describe('auth sign-out ends the session lineage (integration)', () => {
   async function login(email: string): Promise<TokenPair> {
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email, password: PASSWORD })
+      .send({ email, password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     return {
       accessToken: response.body.tokens.accessToken as string,

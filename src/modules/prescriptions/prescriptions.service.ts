@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import {
-  AppointmentStatus,
   PrescriptionStatus,
   Prisma,
   type Prescription,
   type PrescriptionItem,
 } from '@prisma/client';
 
+import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { ForbiddenAccessError } from '../auth/errors';
 import { ReceptionistAssignmentsService } from '../clinics/receptionist-assignments.service';
@@ -111,12 +112,14 @@ export class PrescriptionsService {
     dto: IssuePrescriptionDto,
     auth: AuthContext,
   ): Promise<PrescriptionView> {
+    const tenantId = requireTenantId(auth);
+
     if (auth.role !== 'DOCTOR') {
       throw new ForbiddenAccessError();
     }
 
-    const record = await this.prisma.medicalRecord.findUnique({
-      where: { id: recordId },
+    const record = await this.prisma.medicalRecord.findFirst({
+      where: { id: recordId, tenantId },
       select: { id: true, patientId: true, doctorId: true, clinicId: true },
     });
     if (!record) {
@@ -129,6 +132,7 @@ export class PrescriptionsService {
     const created = await this.prisma.runInTransaction(async (tx) =>
       tx.prescription.create({
         data: {
+          tenantId,
           recordId: record.id,
           patientId: record.patientId,
           doctorId: record.doctorId,
@@ -153,15 +157,17 @@ export class PrescriptionsService {
   }
 
   async getById(prescriptionId: string, auth: AuthContext): Promise<PrescriptionView> {
-    const row = await this.prisma.prescription.findUnique({
-      where: { id: prescriptionId },
+    const tenantId = requireTenantId(auth);
+
+    const row = await this.prisma.prescription.findFirst({
+      where: { id: prescriptionId, tenantId },
       include: PRESCRIPTION_INCLUDE,
     });
     if (!row) {
       throw new PrescriptionNotFoundError();
     }
 
-    const subject = await this.buildScopeSubject(auth, row.patientId, row.doctorId);
+    const subject = await this.buildScopeSubject(auth, tenantId, row.patientId, row.doctorId);
     const target: ClinicalRecordTarget = {
       patientId: row.patientId,
       doctorId: row.doctorId,
@@ -176,15 +182,17 @@ export class PrescriptionsService {
   }
 
   async listForRecord(recordId: string, auth: AuthContext): Promise<readonly PrescriptionView[]> {
-    const record = await this.prisma.medicalRecord.findUnique({
-      where: { id: recordId },
+    const tenantId = requireTenantId(auth);
+
+    const record = await this.prisma.medicalRecord.findFirst({
+      where: { id: recordId, tenantId },
       select: { id: true, patientId: true, doctorId: true, clinicId: true },
     });
     if (!record) {
       throw new PrescriptionRecordNotFoundError();
     }
 
-    const subject = await this.buildScopeSubject(auth, record.patientId, record.doctorId);
+    const subject = await this.buildScopeSubject(auth, tenantId, record.patientId, record.doctorId);
     const target: ClinicalRecordTarget = {
       patientId: record.patientId,
       doctorId: record.doctorId,
@@ -197,7 +205,7 @@ export class PrescriptionsService {
     this.auditContext.setSubjectPatient(record.patientId);
 
     const rows = await this.prisma.prescription.findMany({
-      where: { recordId },
+      where: { recordId, tenantId },
       include: PRESCRIPTION_INCLUDE,
       orderBy: { issuedAt: 'asc' },
     });
@@ -209,8 +217,10 @@ export class PrescriptionsService {
     dto: CancelPrescriptionDto,
     auth: AuthContext,
   ): Promise<PrescriptionView> {
-    const existing = await this.prisma.prescription.findUnique({
-      where: { id: prescriptionId },
+    const tenantId = requireTenantId(auth);
+
+    const existing = await this.prisma.prescription.findFirst({
+      where: { id: prescriptionId, tenantId },
       select: {
         id: true,
         doctorId: true,
@@ -223,7 +233,12 @@ export class PrescriptionsService {
       throw new PrescriptionNotFoundError();
     }
 
-    const subject = await this.buildScopeSubject(auth, existing.patientId, existing.doctorId);
+    const subject = await this.buildScopeSubject(
+      auth,
+      tenantId,
+      existing.patientId,
+      existing.doctorId,
+    );
     const target: ClinicalRecordTarget = {
       patientId: existing.patientId,
       doctorId: existing.doctorId,
@@ -245,7 +260,7 @@ export class PrescriptionsService {
     }
 
     const updated = await this.prisma.prescription.update({
-      where: { id: prescriptionId },
+      where: { id: existing.id },
       data: {
         status: PrescriptionStatus.CANCELLED,
         cancellationReason: dto.reason,
@@ -260,33 +275,21 @@ export class PrescriptionsService {
 
   private async buildScopeSubject(
     auth: AuthContext,
+    tenantId: string,
     patientId: string,
     authoringDoctorId: string,
   ): Promise<ClinicalScopeSubject> {
     const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
-    const isTreatingDoctor =
+    const treating =
       auth.role === 'DOCTOR' && auth.userId !== authoringDoctorId
-        ? await this.isTreatingDoctor(auth.userId, patientId)
+        ? await isTreatingDoctor(this.prisma, tenantId, auth.userId, patientId)
         : auth.role === 'DOCTOR' && auth.userId === authoringDoctorId;
 
     return {
       userId: auth.userId,
       role: auth.role,
       assignedClinicIds,
-      isTreatingDoctor,
+      isTreatingDoctor: treating,
     };
-  }
-
-  /** FR-009: at least one non-cancelled appointment pairs doctor and patient. */
-  private async isTreatingDoctor(doctorId: string, patientId: string): Promise<boolean> {
-    const row = await this.prisma.appointment.findFirst({
-      where: {
-        doctorId,
-        patientId,
-        status: { not: AppointmentStatus.CANCELLED },
-      },
-      select: { id: true },
-    });
-    return row !== null;
   }
 }

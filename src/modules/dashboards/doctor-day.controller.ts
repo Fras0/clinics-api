@@ -20,6 +20,6 @@ export class DoctorDayController {
     description: 'Requires a session credential. Roles: DOCTOR.',
   })
   getDaily(@Query() query: DoctorDayQueryDto, @CurrentAuth() auth: AuthContext) {
-    return this.days.getDay(auth.userId, query, new Date());
+    return this.days.getDay(auth, query, new Date());
   }
 }

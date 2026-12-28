@@ -31,17 +31,43 @@ describe('TokenService (unit)', () => {
     const claims = {
       sub: '11111111-1111-4111-8111-111111111111',
       role: 'PATIENT' as Role,
+      tid: '55555555-5555-4555-8555-555555555555' as string | null,
       sid: '22222222-2222-4222-8222-222222222222',
       jti: '33333333-3333-4333-8333-333333333333',
     };
 
-    it('round-trips sign→verify preserving sub/role/sid/jti claims', () => {
+    it('round-trips sign→verify preserving sub/role/tid/sid/jti claims', () => {
       const token = service.signAccessToken(claims, CONFIG.authAccessTtlSeconds);
       expect(service.verifyAccess(token)).toEqual({
         ...claims,
         iat: expect.any(Number),
         exp: expect.any(Number),
       });
+    });
+
+    it('supports SUPER_ADMIN role with tid: null', () => {
+      const superAdminClaims = {
+        ...claims,
+        role: 'SUPER_ADMIN' as Role,
+        tid: null,
+      };
+      const token = service.signAccessToken(superAdminClaims, CONFIG.authAccessTtlSeconds);
+      expect(service.verifyAccess(token)).toEqual({
+        ...superAdminClaims,
+        iat: expect.any(Number),
+        exp: expect.any(Number),
+      });
+    });
+
+    it('rejects access tokens missing tid claim', () => {
+      const missingTid = {
+        sub: claims.sub,
+        role: claims.role,
+        sid: claims.sid,
+        jti: claims.jti,
+      };
+      const token = new JwtService().sign(missingTid, { secret: ACCESS_SECRET });
+      expect(() => service.verifyAccess(token)).toThrow(TokenInvalidError);
     });
 
     it('sets exp − iat equal to the configured TTL', () => {

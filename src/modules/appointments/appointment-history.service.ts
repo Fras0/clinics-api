@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type { AppointmentEventType, AppointmentStatus, Prisma, Role } from '@prisma/client';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { canReadAppointment, type AppointmentScopeSubject } from './appointment-access';
 import { AppointmentNotFoundError } from './errors';
-import { ReceptionistAssignmentsService } from '../clinics/receptionist-assignments.service';
 
 export interface NewAppointmentEvent {
+  readonly tenantId: string;
   readonly appointmentId: string;
   readonly type: AppointmentEventType;
   readonly actorId: string;
@@ -38,14 +39,12 @@ export interface AppointmentEventView {
  */
 @Injectable()
 export class AppointmentHistoryService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly assignments: ReceptionistAssignmentsService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async record(tx: Prisma.TransactionClient, entry: NewAppointmentEvent): Promise<void> {
     await tx.appointmentEvent.create({
       data: {
+        tenantId: entry.tenantId,
         appointmentId: entry.appointmentId,
         type: entry.type,
         actorId: entry.actorId,
@@ -60,15 +59,25 @@ export class AppointmentHistoryService {
   }
 
   async list(appointmentId: string, auth: AuthContext): Promise<readonly AppointmentEventView[]> {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
+    const tenantId = requireTenantId(auth);
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, tenantId },
       select: { patientId: true, doctorId: true, clinicId: true },
     });
     if (!appointment) {
       throw new AppointmentNotFoundError();
     }
 
-    const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
+    const assignedClinicIds =
+      auth.role === 'RECEPTIONIST'
+        ? (
+            await this.prisma.receptionistClinicAssignment.findMany({
+              where: { tenantId, userId: auth.userId },
+              select: { clinicId: true },
+              orderBy: { clinicId: 'asc' },
+            })
+          ).map((r) => r.clinicId)
+        : [];
     const subject: AppointmentScopeSubject = {
       userId: auth.userId,
       role: auth.role,
@@ -79,7 +88,7 @@ export class AppointmentHistoryService {
     }
 
     const rows = await this.prisma.appointmentEvent.findMany({
-      where: { appointmentId },
+      where: { tenantId, appointmentId },
       orderBy: { occurredAt: 'asc' },
     });
     return rows.map((row) => ({

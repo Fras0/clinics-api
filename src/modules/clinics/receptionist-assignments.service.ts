@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClinicNotFoundError, UserNotFoundError, UserNotReceptionistError } from './errors';
@@ -16,11 +17,12 @@ export class ReceptionistAssignmentsService {
     clinicIds: readonly string[],
     actor: AuthContext,
   ): Promise<readonly string[]> {
+    const tenantId = requireTenantId(actor);
     const uniqueClinicIds = [...new Set(clinicIds)];
 
     return this.prisma.runInTransaction(async (tx) => {
-      const user = await tx.user.findUnique({
-        where: { id: userId },
+      const user = await tx.user.findFirst({
+        where: { id: userId, tenantId },
         select: { id: true, role: true },
       });
       if (!user) {
@@ -32,7 +34,7 @@ export class ReceptionistAssignmentsService {
 
       if (uniqueClinicIds.length > 0) {
         const clinics = await tx.clinic.findMany({
-          where: { id: { in: [...uniqueClinicIds] } },
+          where: { id: { in: [...uniqueClinicIds] }, tenantId },
           select: { id: true },
         });
         if (clinics.length !== uniqueClinicIds.length) {
@@ -40,13 +42,14 @@ export class ReceptionistAssignmentsService {
         }
       }
 
-      await tx.receptionistClinicAssignment.deleteMany({ where: { userId } });
+      await tx.receptionistClinicAssignment.deleteMany({ where: { userId, tenantId } });
 
       if (uniqueClinicIds.length > 0) {
         await tx.receptionistClinicAssignment.createMany({
           data: uniqueClinicIds.map((clinicId) => ({
             userId,
             clinicId,
+            tenantId,
             assignedById: actor.userId,
           })),
         });
@@ -56,9 +59,10 @@ export class ReceptionistAssignmentsService {
     });
   }
 
-  async listAssignments(userId: string): Promise<readonly string[]> {
+  async listAssignments(userId: string, actor: AuthContext): Promise<readonly string[]> {
+    const tenantId = requireTenantId(actor);
     const rows = await this.prisma.receptionistClinicAssignment.findMany({
-      where: { userId },
+      where: { userId, tenantId },
       select: { clinicId: true },
       orderBy: { clinicId: 'asc' },
     });
@@ -67,9 +71,10 @@ export class ReceptionistAssignmentsService {
 
   /** Empty unless the actor is a receptionist (FR-027). */
   async assignedClinicIdsFor(auth: AuthContext): Promise<readonly string[]> {
+    requireTenantId(auth);
     if (auth.role !== 'RECEPTIONIST') {
       return [];
     }
-    return this.listAssignments(auth.userId);
+    return this.listAssignments(auth.userId, auth);
   }
 }

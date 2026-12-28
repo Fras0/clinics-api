@@ -1,4 +1,8 @@
-export type AuthErrorCategory = 'AUTHENTICATION_ERROR' | 'CONFLICT' | 'FORBIDDEN';
+export type AuthErrorCategory =
+  | 'AUTHENTICATION_ERROR'
+  | 'CONFLICT'
+  | 'FORBIDDEN'
+  | 'VALIDATION_ERROR';
 
 /**
  * Typed domain error (constitution I/V): carries the i18n message key resolved
@@ -77,6 +81,46 @@ export class ForbiddenAccessError extends AuthDomainError {
 
   constructor() {
     super('You do not have permission to perform this action');
+  }
+}
+
+export class CurrentPasswordInvalidError extends AuthDomainError {
+  readonly i18nKey = 'auth.current_password_invalid';
+  readonly httpStatus = 400;
+  readonly errorCategory = 'VALIDATION_ERROR' as const;
+
+  constructor() {
+    super('The current password is incorrect');
+  }
+}
+
+export class ResetTokenInvalidError extends AuthDomainError {
+  readonly i18nKey = 'auth.reset_token_invalid';
+  readonly httpStatus = 400;
+  readonly errorCategory = 'VALIDATION_ERROR' as const;
+
+  constructor() {
+    super('The password reset token is invalid or has expired');
+  }
+}
+
+export class CannotResetSelfError extends AuthDomainError {
+  readonly i18nKey = 'auth.cannot_reset_self';
+  readonly httpStatus = 400;
+  readonly errorCategory = 'VALIDATION_ERROR' as const;
+
+  constructor() {
+    super('You cannot issue a password reset token for your own account');
+  }
+}
+
+export class ProfileFieldForbiddenError extends AuthDomainError {
+  readonly i18nKey = 'auth.profile_field_forbidden';
+  readonly httpStatus = 403;
+  readonly errorCategory = 'FORBIDDEN' as const;
+
+  constructor() {
+    super('You are not permitted to update one or more of the submitted profile fields');
   }
 }
 

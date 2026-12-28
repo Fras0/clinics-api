@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -164,6 +165,7 @@ async function bookScheduled(
   const startsAt = slotAt(upcomingMonday(1), minute);
   const row = await harness.client.appointment.create({
     data: {
+      tenantId: DEFAULT_TENANT_ID,
       patientId: harness.actors.patientA.id,
       doctorId: harness.actors.doctorA.id,
       clinicId: harness.actors.clinicId,

@@ -7,7 +7,20 @@
     "renewal_invalid": "Your session could not be renewed. Please sign in again",
     "access_invalid": "Your session is invalid or has expired. Please sign in again",
     "replay_detected": "Session lineage revoked due to renewal credential replay",
-    "forbidden": "You do not have permission to perform this action"
+    "forbidden": "You do not have permission to perform this action",
+    "tenant_context_required": "This operation requires a practice tenant context.",
+    "current_password_invalid": "The current password is incorrect.",
+    "reset_token_invalid": "The password reset token is invalid or has expired.",
+    "cannot_reset_self": "You cannot issue a password reset token for your own account.",
+    "profile_field_forbidden": "You are not permitted to update one or more of the submitted profile fields."
+  },
+  "tenant": {
+    "not_found": "Practice tenant was not found.",
+    "slug_taken": "A practice with this identifier already exists.",
+    "suspended": "Practice account is suspended."
+  },
+  "user": {
+    "not_found": "User account was not found."
   },
   "users": {
     "email_taken": "An account with this email address already exists",
@@ -15,7 +28,9 @@
     "password_too_short": "Password must be at least 8 characters long",
     "account_suspended": "This account is suspended and cannot be used",
     "profile_invalid": "The profile details provided for this role are incomplete",
-    "not_found": "User not found."
+    "not_found": "User not found.",
+    "cannot_suspend_self": "You cannot suspend your own account.",
+    "provision_role_forbidden": "Staff provisioning supports only administrator, doctor, or receptionist roles."
   },
   "clinics": {
     "not_found": "Clinic not found.",
@@ -97,5 +112,18 @@
   },
   "docs": {
     "unavailable": "API documentation is not available."
+  },
+  "therapy_category": {
+    "not_found": "Therapy category was not found.",
+    "name_taken": "A therapy category with this name already exists."
+  },
+  "treatment_package": {
+    "not_found": "Treatment package was not found.",
+    "title_taken": "A treatment package with this title already exists."
+  },
+  "doctor": {
+    "not_found": "Doctor profile was not found.",
+    "update_forbidden": "You are not permitted to modify the requested doctor profile fields.",
+    "has_future_appointments": "Doctor cannot be deactivated while upcoming active appointments exist."
   }
 }

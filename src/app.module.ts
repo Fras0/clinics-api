@@ -24,6 +24,7 @@ import { DashboardsModule } from './modules/dashboards/dashboards.module';
 import { ClinicsModule } from './modules/clinics/clinics.module';
 import { DemoModule } from './modules/demo/demo.module';
 import { DiagnosticDiagramsModule } from './modules/diagnostic-diagrams/diagnostic-diagrams.module';
+import { DoctorsModule } from './modules/doctors/doctors.module';
 import { FollowUpsModule } from './modules/follow-ups/follow-ups.module';
 import { HealthModule } from './modules/health/health.module';
 import { MedicalRecordsModule } from './modules/medical-records/medical-records.module';
@@ -33,6 +34,9 @@ import { StorageModule } from './modules/storage/storage.module';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { SchedulingModule } from './modules/scheduling/scheduling.module';
+import { TenantsModule } from './modules/tenants/tenants.module';
+import { TherapyCategoriesModule } from './modules/therapy-categories/therapy-categories.module';
+import { TreatmentPackagesModule } from './modules/treatment-packages/treatment-packages.module';
 import { UsersModule } from './modules/users/users.module';
 
 /**
@@ -69,6 +73,10 @@ import { UsersModule } from './modules/users/users.module';
     ScheduleModule.forRoot(),
     RedisModule,
     PrismaModule,
+    TenantsModule,
+    TherapyCategoriesModule,
+    TreatmentPackagesModule,
+    DoctorsModule,
     UsersModule,
     AuthModule,
     ClinicsModule,

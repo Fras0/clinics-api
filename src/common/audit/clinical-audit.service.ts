@@ -6,6 +6,7 @@ import type { ClinicalAuditResource } from './clinical-audit.decorator';
 import { ClinicalAuditUnavailableError } from './errors';
 
 export interface ClinicalAccessAuditEntry {
+  readonly tenantId: string;
   readonly requesterId: string;
   readonly requesterRole: Role;
   readonly subjectPatientId: string | null;
@@ -23,6 +24,7 @@ export class ClinicalAuditService {
     try {
       await this.prisma.clinicalAccessAudit.create({
         data: {
+          tenantId: entry.tenantId,
           requesterId: entry.requesterId,
           requesterRole: entry.requesterRole,
           subjectPatientId: entry.subjectPatientId,

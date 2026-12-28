@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditsClinicalAccess } from '../../common/audit/clinical-audit.decorator';
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { TenantScoped } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { CreateRadiologyRecordDto } from './dto/create-radiology-record.dto';
 import { ListRadiologyRecordsQueryDto } from './dto/list-radiology-records.query-dto';
@@ -24,6 +25,7 @@ import { RadiologyService } from './radiology.service';
 
 @ApiTags('radiology')
 @ApiBearerAuth()
+@TenantScoped()
 @Controller('radiology-records')
 export class RadiologyController {
   constructor(private readonly radiology: RadiologyService) {}
@@ -70,6 +72,7 @@ export class RadiologyController {
 
 @ApiTags('radiology')
 @ApiBearerAuth()
+@TenantScoped()
 @Controller('patients')
 export class RadiologyListController {
   constructor(private readonly radiology: RadiologyService) {}

@@ -8,6 +8,8 @@ import { localMinutesToInstant } from '../../src/common/time/clinic-time';
 import { upcomingMonday } from './helpers/horizon-dates';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -47,6 +49,7 @@ describe('appointment booking rules — US3 (integration)', () => {
           ? { fullName: email, specialty: 'Physiotherapy' }
           : { fullName: email };
     const provisioned = await users.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email,
       password: PASSWORD,
       role,
@@ -54,7 +57,7 @@ describe('appointment booking rules — US3 (integration)', () => {
     });
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email, password: PASSWORD })
+      .send({ email, password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     const token = response.body.tokens.accessToken as string;
     tokens.set(email, token);

@@ -8,6 +8,8 @@ import { localMinutesToInstant } from '../../src/common/time/clinic-time';
 import { upcomingMonday } from './helpers/horizon-dates';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -63,6 +65,7 @@ describe('available slots — US2 (integration)', () => {
   async function provisionAndLogin(role: 'ADMIN' | 'DOCTOR' | 'PATIENT'): Promise<void> {
     const users = app.get(UsersService);
     const provisioned = await users.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email: ROLE_EMAILS[role],
       password: PASSWORD,
       role,
@@ -76,7 +79,7 @@ describe('available slots — US2 (integration)', () => {
     }
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email: ROLE_EMAILS[role], password: PASSWORD })
+      .send({ email: ROLE_EMAILS[role], password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     tokens.set(role, response.body.tokens.accessToken as string);
   }
@@ -182,6 +185,7 @@ describe('available slots — US2 (integration)', () => {
 
     await client.appointment.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         patientId,
         doctorId,
         clinicId: clinicBId,
@@ -266,6 +270,7 @@ describe('available slots — US2 (integration)', () => {
       day.setUTCDate(day.getUTCDate() + week * 7);
       const date = day.toISOString().slice(0, 10);
       historyRows.push({
+        tenantId: DEFAULT_TENANT_ID,
         patientId,
         doctorId,
         clinicId: perfClinicId,

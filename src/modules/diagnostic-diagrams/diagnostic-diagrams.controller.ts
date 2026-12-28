@@ -14,6 +14,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditsClinicalAccess } from '../../common/audit/clinical-audit.decorator';
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { TenantScoped } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { DiagnosticDiagramsService } from './diagnostic-diagrams.service';
 import { CreateDiagnosticDiagramDto } from './dto/create-diagnostic-diagram.dto';
@@ -21,6 +22,7 @@ import { ListDiagnosticDiagramsQueryDto } from './dto/list-diagnostic-diagrams.q
 
 @ApiTags('diagrams')
 @ApiBearerAuth()
+@TenantScoped()
 @Controller('diagnostic-diagrams')
 export class DiagnosticDiagramsController {
   constructor(private readonly diagrams: DiagnosticDiagramsService) {}
@@ -39,6 +41,7 @@ export class DiagnosticDiagramsController {
 
 @ApiTags('diagrams')
 @ApiBearerAuth()
+@TenantScoped()
 @Controller('patients')
 export class DiagnosticDiagramListController {
   constructor(private readonly diagrams: DiagnosticDiagramsService) {}

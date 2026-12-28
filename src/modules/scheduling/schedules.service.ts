@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { DoctorTimeOff, DoctorWorkingWindow, Weekday } from '@prisma/client';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
+import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { ClinicNotFoundError } from '../clinics/errors';
 import type { CreateTimeOffDto } from './dto/create-time-off.dto';
@@ -69,12 +71,17 @@ function windowsOverlap(startA: number, endA: number, startB: number, endB: numb
 export class SchedulesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createWindow(doctorId: string, input: CreateWindowInput): Promise<WindowView> {
-    await this.requireDoctor(doctorId);
+  async createWindow(
+    doctorId: string,
+    input: CreateWindowInput,
+    auth: AuthContext,
+  ): Promise<WindowView> {
+    const tenantId = requireTenantId(auth);
+    await this.requireDoctor(doctorId, tenantId);
 
     return this.prisma.runInTransaction(async (tx) => {
-      const clinic = await tx.clinic.findUnique({
-        where: { id: input.clinicId },
+      const clinic = await tx.clinic.findFirst({
+        where: { id: input.clinicId, tenantId },
         select: { id: true },
       });
       if (!clinic) {
@@ -83,6 +90,7 @@ export class SchedulesService {
 
       const existing = await tx.doctorWorkingWindow.findMany({
         where: {
+          tenantId,
           doctorId,
           clinicId: input.clinicId,
           weekday: input.weekday,
@@ -99,6 +107,7 @@ export class SchedulesService {
 
       const created = await tx.doctorWorkingWindow.create({
         data: {
+          tenantId,
           doctorId,
           clinicId: input.clinicId,
           weekday: input.weekday,
@@ -112,10 +121,11 @@ export class SchedulesService {
     });
   }
 
-  async deleteWindow(doctorId: string, windowId: string): Promise<void> {
-    await this.requireDoctor(doctorId);
+  async deleteWindow(doctorId: string, windowId: string, auth: AuthContext): Promise<void> {
+    const tenantId = requireTenantId(auth);
+    await this.requireDoctor(doctorId, tenantId);
     const result = await this.prisma.doctorWorkingWindow.deleteMany({
-      where: { id: windowId, doctorId },
+      where: { id: windowId, doctorId, tenantId },
     });
     if (result.count === 0) {
       throw new NotFoundException();
@@ -124,15 +134,17 @@ export class SchedulesService {
 
   async getSchedule(
     doctorId: string,
+    auth: AuthContext,
   ): Promise<{ doctorId: string; windows: WindowView[]; timeOff: TimeOffView[] }> {
-    await this.requireDoctor(doctorId);
+    const tenantId = requireTenantId(auth);
+    await this.requireDoctor(doctorId, tenantId);
     const [windows, timeOff] = await Promise.all([
       this.prisma.doctorWorkingWindow.findMany({
-        where: { doctorId },
+        where: { doctorId, tenantId },
         orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }],
       }),
       this.prisma.doctorTimeOff.findMany({
-        where: { doctorId },
+        where: { doctorId, tenantId },
         orderBy: { startsAt: 'asc' },
       }),
     ]);
@@ -143,12 +155,18 @@ export class SchedulesService {
     };
   }
 
-  async createTimeOff(doctorId: string, input: CreateTimeOffInput): Promise<TimeOffView> {
-    await this.requireDoctor(doctorId);
+  async createTimeOff(
+    doctorId: string,
+    input: CreateTimeOffInput,
+    auth: AuthContext,
+  ): Promise<TimeOffView> {
+    const tenantId = requireTenantId(auth);
+    await this.requireDoctor(doctorId, tenantId);
 
     return this.prisma.runInTransaction(async (tx) => {
       const blocking = await tx.appointment.findMany({
         where: {
+          tenantId,
           doctorId,
           status: { in: ['SCHEDULED', 'IN_PROGRESS'] },
           startsAt: { lt: input.endsAt },
@@ -169,6 +187,7 @@ export class SchedulesService {
 
       const created = await tx.doctorTimeOff.create({
         data: {
+          tenantId,
           doctorId,
           startsAt: input.startsAt,
           endsAt: input.endsAt,
@@ -179,19 +198,20 @@ export class SchedulesService {
     });
   }
 
-  async deleteTimeOff(doctorId: string, timeOffId: string): Promise<void> {
-    await this.requireDoctor(doctorId);
+  async deleteTimeOff(doctorId: string, timeOffId: string, auth: AuthContext): Promise<void> {
+    const tenantId = requireTenantId(auth);
+    await this.requireDoctor(doctorId, tenantId);
     const result = await this.prisma.doctorTimeOff.deleteMany({
-      where: { id: timeOffId, doctorId },
+      where: { id: timeOffId, doctorId, tenantId },
     });
     if (result.count === 0) {
       throw new NotFoundException();
     }
   }
 
-  private async requireDoctor(doctorId: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: doctorId },
+  private async requireDoctor(doctorId: string, tenantId: string): Promise<void> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: doctorId, tenantId },
       select: { role: true },
     });
     if (!user || user.role !== 'DOCTOR') {

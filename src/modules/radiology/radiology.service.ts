@@ -3,6 +3,7 @@ import { Prisma, type RadiologyRecord } from '@prisma/client';
 
 import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { buildPage, toSkipTake, type Page } from '../../common/pagination';
 import { ForbiddenAccessError } from '../auth/errors';
@@ -41,18 +42,28 @@ export class RadiologyService {
   ) {}
 
   async attach(input: CreateRadiologyRecordDto, auth: AuthContext): Promise<RadiologyRecordView> {
+    const tenantId = requireTenantId(auth);
     const parsed = parseStorageKey(input.storageKey);
-    if (!parsed.ok || parsed.category !== 'radiology' || parsed.patientId !== input.patientId) {
+    if (!parsed.ok) {
       throw new RadiologyWrongFileError();
     }
-    const patient = await this.prisma.user.findUnique({
-      where: { id: input.patientId },
+    if (parsed.tenantId !== tenantId.toLowerCase()) {
+      throw new RadiologyNotFoundError();
+    }
+    if (parsed.category !== 'radiology' || parsed.patientId !== input.patientId) {
+      throw new RadiologyWrongFileError();
+    }
+    const patient = await this.prisma.user.findFirst({
+      where: { id: input.patientId, tenantId },
       select: { role: true },
     });
     if (patient === null || patient.role !== 'PATIENT') {
       throw new RadiologyNotFoundError();
     }
-    if (auth.role === 'DOCTOR' && !(await isTreatingDoctor(this.prisma, auth.userId, input.patientId))) {
+    if (
+      auth.role === 'DOCTOR' &&
+      !(await isTreatingDoctor(this.prisma, tenantId, auth.userId, input.patientId))
+    ) {
       throw new RadiologyNotFoundError();
     }
     const cleaned = cleanDisplayName(input.displayName);
@@ -76,6 +87,7 @@ export class RadiologyService {
       const created = await this.prisma.runInTransaction((tx) =>
         tx.radiologyRecord.create({
           data: {
+            tenantId,
             patientId: input.patientId,
             authorId: auth.userId,
             scanType: input.scanType,
@@ -103,7 +115,8 @@ export class RadiologyService {
     impression: string,
     auth: AuthContext,
   ): Promise<RadiologyRecordView> {
-    const record = await this.loadVisibleRecord(recordId, auth);
+    const tenantId = requireTenantId(auth);
+    const record = await this.loadVisibleRecord(recordId, tenantId, auth);
     const next = blankToNull(impression);
     const updated = await this.prisma.runInTransaction(async (tx) => {
       await tx.radiologyImpressionRevision.create({
@@ -126,7 +139,8 @@ export class RadiologyService {
     status: RadiologyRecord['status'],
     auth: AuthContext,
   ): Promise<RadiologyRecordView> {
-    const record = await this.loadVisibleRecord(recordId, auth);
+    const tenantId = requireTenantId(auth);
+    const record = await this.loadVisibleRecord(recordId, tenantId, auth);
     if (record.status === status) {
       return toView(record);
     }
@@ -142,14 +156,17 @@ export class RadiologyService {
     query: ListRadiologyRecordsQueryDto,
     auth: AuthContext,
   ): Promise<Page<RadiologyRecordView>> {
+    const tenantId = requireTenantId(auth);
     this.auditContext.setSubjectPatient(patientId);
-    await this.assertReadablePatient(patientId, auth);
-    const scope = await this.scopeFor(patientId, auth);
+    await this.assertReadablePatient(patientId, tenantId, auth);
+    const scope = await this.scopeFor(patientId, tenantId, auth);
     if (scope === 'none') {
       throw new RadiologyNotFoundError();
     }
     const where: Prisma.RadiologyRecordWhereInput =
-      scope === 'authored-only' ? { patientId, authorId: auth.userId } : { patientId };
+      scope === 'authored-only'
+        ? { tenantId, patientId, authorId: auth.userId }
+        : { tenantId, patientId };
     if (scope === 'authored-only') {
       const authored = await this.prisma.radiologyRecord.count({ where });
       if (authored === 0) {
@@ -168,33 +185,45 @@ export class RadiologyService {
     ]);
     const items: RadiologyRecordView[] = [];
     for (const row of rows) {
-      const download = await this.storage.createDownloadUrl(row);
+      const download = await this.storage.createDownloadUrl(row, tenantId);
       items.push(toView(row, download));
     }
     return buildPage(items, query.page, query.pageSize, total);
   }
 
-  private async loadVisibleRecord(recordId: string, auth: AuthContext): Promise<RadiologyRecord> {
-    const record = await this.prisma.radiologyRecord.findUnique({ where: { id: recordId } });
+  private async loadVisibleRecord(
+    recordId: string,
+    tenantId: string,
+    auth: AuthContext,
+  ): Promise<RadiologyRecord> {
+    const record = await this.prisma.radiologyRecord.findFirst({
+      where: { id: recordId, tenantId },
+    });
     if (record === null) {
       throw new RadiologyNotFoundError();
     }
-    const scope = await this.scopeFor(record.patientId, auth);
+    const scope = await this.scopeFor(record.patientId, tenantId, auth);
     const visible = scope === 'all' || (scope === 'authored-only' && record.authorId === auth.userId);
     if (!visible) {
       throw new RadiologyNotFoundError();
     }
     const treating =
-      auth.role === 'DOCTOR' ? await isTreatingDoctor(this.prisma, auth.userId, record.patientId) : false;
+      auth.role === 'DOCTOR'
+        ? await isTreatingDoctor(this.prisma, tenantId, auth.userId, record.patientId)
+        : false;
     if (!canMutate({ role: auth.role, userId: auth.userId, isTreatingDoctor: treating }, record)) {
       throw new ForbiddenAccessError();
     }
     return record;
   }
 
-  private async assertReadablePatient(patientId: string, auth: AuthContext): Promise<void> {
-    const patient = await this.prisma.user.findUnique({
-      where: { id: patientId },
+  private async assertReadablePatient(
+    patientId: string,
+    tenantId: string,
+    auth: AuthContext,
+  ): Promise<void> {
+    const patient = await this.prisma.user.findFirst({
+      where: { id: patientId, tenantId },
       select: { role: true },
     });
     if (patient === null || patient.role !== 'PATIENT') {
@@ -205,9 +234,11 @@ export class RadiologyService {
     }
   }
 
-  private async scopeFor(patientId: string, auth: AuthContext) {
+  private async scopeFor(patientId: string, tenantId: string, auth: AuthContext) {
     const treating =
-      auth.role === 'DOCTOR' ? await isTreatingDoctor(this.prisma, auth.userId, patientId) : false;
+      auth.role === 'DOCTOR'
+        ? await isTreatingDoctor(this.prisma, tenantId, auth.userId, patientId)
+        : false;
     return listScope({ role: auth.role, userId: auth.userId, isTreatingDoctor: treating });
   }
 }

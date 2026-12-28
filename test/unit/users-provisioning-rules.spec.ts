@@ -2,9 +2,11 @@ import { Prisma, type Role } from '@prisma/client';
 
 import {
   AccountSuspendedError,
+  CannotSuspendSelfError,
   EmailTakenError,
   PasswordPolicyError,
   ProfileInvalidError,
+  ProvisionRoleForbiddenError,
   RoleInvalidError,
 } from '../../src/modules/users/errors';
 import { UsersService } from '../../src/modules/users/users.service';
@@ -155,5 +157,84 @@ describe('provisioning boundary rules (unit)', () => {
     const { service } = buildStubs();
     expect(() => service.requireActiveForVerification('ACTIVE')).not.toThrow();
     expect(() => service.requireActiveForVerification('SUSPENDED')).toThrow(AccountSuspendedError);
+  });
+
+  describe('provisionStaff & updateUserStatus (US4)', () => {
+    const adminAuth = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      role: 'ADMIN' as Role,
+      tenantId: '99999999-9999-4999-8999-999999999999',
+      sessionId: '22222222-2222-4222-8222-222222222222',
+      jti: '33333333-3333-4333-8333-333333333333',
+      exp: 9_999_999_999,
+    };
+
+    it('rejects SUPER_ADMIN and PATIENT roles on staff provisioning', async () => {
+      const { service } = buildStubs();
+      await expect(
+        service.provisionStaff(adminAuth, {
+          email: 'p@test.com',
+          role: 'PATIENT' as unknown as 'ADMIN',
+          firstName: 'Pat',
+          lastName: 'User',
+        }),
+      ).rejects.toThrow(ProvisionRoleForbiddenError);
+
+      await expect(
+        service.provisionStaff(adminAuth, {
+          email: 'sa@test.com',
+          role: 'SUPER_ADMIN' as unknown as 'ADMIN',
+          firstName: 'Super',
+          lastName: 'Admin',
+        }),
+      ).rejects.toThrow(ProvisionRoleForbiddenError);
+    });
+
+    it('generates a 16-char temporaryPassword and sets mustChangePassword=true when password omitted', async () => {
+      const { service, userCreate } = buildStubs();
+      userCreate.mockResolvedValue({
+        id: '44444444-4444-4444-8444-444444444444',
+        tenantId: adminAuth.tenantId,
+        email: 'rec@test.com',
+        role: 'RECEPTIONIST',
+        status: 'ACTIVE',
+        mustChangePassword: true,
+        firstName: 'Lina',
+        lastName: 'Mansour',
+        fullName: 'Lina Mansour',
+        phone: '+966500000010',
+        doctorProfile: null,
+      });
+
+      const created = await service.provisionStaff(adminAuth, {
+        email: 'rec@test.com',
+        role: 'RECEPTIONIST',
+        firstName: 'Lina',
+        lastName: 'Mansour',
+        phone: '+966500000010',
+      });
+
+      expect(created.mustChangePassword).toBe(true);
+      expect(created.temporaryPassword).toBeDefined();
+      expect(created.temporaryPassword?.length).toBeGreaterThanOrEqual(16);
+      expect(userCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            tenantId: adminAuth.tenantId,
+            mustChangePassword: true,
+            firstName: 'Lina',
+            lastName: 'Mansour',
+            fullName: 'Lina Mansour',
+          }),
+        }),
+      );
+    });
+
+    it('refuses self-suspension with CannotSuspendSelfError', async () => {
+      const { service } = buildStubs();
+      await expect(
+        service.updateUserStatus(adminAuth, adminAuth.userId, 'SUSPENDED'),
+      ).rejects.toThrow(CannotSuspendSelfError);
+    });
   });
 });

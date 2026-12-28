@@ -7,6 +7,7 @@ import {
   type InfrastructureHandles,
 } from '../setup/containers';
 import { applyMigrations } from '../setup/migrations';
+import { DEFAULT_TENANT_ID } from '../setup/nest-app';
 
 /**
  * Schema-level single-occupancy guarantee (FR-012, FR-018): the partial unique
@@ -36,6 +37,7 @@ describe('scheduling schema — partial unique indexes (integration)', () => {
   });
 
   async function seedActors(): Promise<{
+    tenantId: string;
     patientId: string;
     doctorId: string;
     bookedById: string;
@@ -43,6 +45,7 @@ describe('scheduling schema — partial unique indexes (integration)', () => {
   }> {
     const patient = await client.user.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         email: `schema-patient-${Date.now()}@example.com`,
         passwordHash: 'x',
         role: 'PATIENT',
@@ -50,6 +53,7 @@ describe('scheduling schema — partial unique indexes (integration)', () => {
     });
     const doctor = await client.user.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         email: `schema-doctor-${Date.now()}@example.com`,
         passwordHash: 'x',
         role: 'DOCTOR',
@@ -57,6 +61,7 @@ describe('scheduling schema — partial unique indexes (integration)', () => {
     });
     const clinic = await client.clinic.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         name: `Schema Clinic ${Date.now()}`,
         addressLine: '1 Test St',
         phone: '+201000000099',
@@ -65,6 +70,7 @@ describe('scheduling schema — partial unique indexes (integration)', () => {
       },
     });
     return {
+      tenantId: DEFAULT_TENANT_ID,
       patientId: patient.id,
       doctorId: doctor.id,
       bookedById: patient.id,
@@ -94,6 +100,7 @@ describe('scheduling schema — partial unique indexes (integration)', () => {
           patientId: (
             await client.user.create({
               data: {
+                tenantId: DEFAULT_TENANT_ID,
                 email: `schema-patient-b-${Date.now()}@example.com`,
                 passwordHash: 'x',
                 role: 'PATIENT',
@@ -135,6 +142,7 @@ describe('scheduling schema — partial unique indexes (integration)', () => {
         patientId: (
           await client.user.create({
             data: {
+              tenantId: DEFAULT_TENANT_ID,
               email: `schema-patient-c-${Date.now()}@example.com`,
               passwordHash: 'x',
               role: 'PATIENT',

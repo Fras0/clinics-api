@@ -7,6 +7,7 @@ import type { DoctorUtilizationRow, StartTimeCount } from './dashboard-utilizati
 const REVIEW_TTL_SECONDS = 300;
 
 export interface AdminReviewScope {
+  readonly tenantId: string;
   readonly startDate: string;
   readonly endDate: string;
   readonly clinicId: string | null;
@@ -43,7 +44,7 @@ export interface AdminReviewView {
 }
 
 function cacheKey(scope: AdminReviewScope): string {
-  return `dash:admin:${scope.startDate}:${scope.endDate}:${scope.clinicId ?? 'all'}`;
+  return `dash:admin:${scope.tenantId}:${scope.startDate}:${scope.endDate}:${scope.clinicId ?? 'all'}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

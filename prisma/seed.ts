@@ -8,6 +8,10 @@ export interface SeedConfig {
   nodeEnv: string;
   adminEmail: string;
   adminPassword: string;
+  superAdminEmail?: string;
+  superAdminPassword?: string;
+  tenantSlug?: string;
+  tenantName?: string;
   testAccountsPassword?: string;
 }
 
@@ -47,6 +51,12 @@ export async function runSeed(config: SeedConfig, client: PrismaClient): Promise
 
   const users = new UsersService(client, new PasswordHashService());
   const adminEmail = config.adminEmail.trim().toLowerCase();
+  const superAdminEmail = (config.superAdminEmail ?? 'superadmin@flexa.local')
+    .trim()
+    .toLowerCase();
+  const superAdminPassword = config.superAdminPassword ?? config.adminPassword;
+  const tenantSlug = (config.tenantSlug ?? 'flexa-demo').trim().toLowerCase();
+  const tenantName = (config.tenantName ?? 'Flexa Demo Practice').trim();
   const testPassword = config.testAccountsPassword ?? DEFAULT_TEST_ACCOUNTS_PASSWORD;
 
   const accounts: Array<{
@@ -82,8 +92,49 @@ export async function runSeed(config: SeedConfig, client: PrismaClient): Promise
     let created = 0;
     let existing = 0;
 
+    // 1. Idempotent platform SUPER_ADMIN (tenantId = null)
+    const foundSuperAdmin = await tx.user.findFirst({
+      where: { tenantId: null, email: superAdminEmail },
+    });
+    if (foundSuperAdmin) {
+      existing += 1;
+      lines.push(`${superAdminEmail} SUPER_ADMIN exists`);
+    } else {
+      await users.provisionAccount(
+        {
+          tenantId: null,
+          email: superAdminEmail,
+          password: superAdminPassword,
+          role: 'SUPER_ADMIN',
+        },
+        tx,
+      );
+      created += 1;
+      lines.push(`${superAdminEmail} SUPER_ADMIN created`);
+    }
+
+    // 2. Idempotent default active tenant ('flexa-demo')
+    let tenant = await tx.tenant.findUnique({ where: { slug: tenantSlug } });
+    if (!tenant) {
+      tenant = await tx.tenant.create({
+        data: {
+          slug: tenantSlug,
+          name: tenantName,
+          status: 'ACTIVE',
+        },
+      });
+      created += 1;
+      lines.push(`tenant ${tenant.slug} created`);
+    } else {
+      existing += 1;
+      lines.push(`tenant ${tenant.slug} exists`);
+    }
+
+    // 3. Idempotent tenant-scoped accounts
     for (const account of accounts) {
-      const found = await tx.user.findUnique({ where: { email: account.email } });
+      const found = await tx.user.findUnique({
+        where: { tenantId_email: { tenantId: tenant.id, email: account.email } },
+      });
       if (found) {
         existing += 1;
         lines.push(`${account.email} ${account.role} exists`);
@@ -91,6 +142,7 @@ export async function runSeed(config: SeedConfig, client: PrismaClient): Promise
       }
       await users.provisionAccount(
         {
+          tenantId: tenant.id,
           email: account.email,
           password: account.password,
           role: account.role,
@@ -104,13 +156,16 @@ export async function runSeed(config: SeedConfig, client: PrismaClient): Promise
 
     if (config.nodeEnv !== 'production') {
       const doctor = await tx.user.findUnique({
-        where: { email: 'doctor@clinics.local' },
+        where: { tenantId_email: { tenantId: tenant.id, email: 'doctor@clinics.local' } },
       });
       if (doctor) {
-        let clinic = await tx.clinic.findUnique({ where: { name: 'Seed Maadi Physio Center' } });
+        let clinic = await tx.clinic.findUnique({
+          where: { tenantId_name: { tenantId: tenant.id, name: 'Seed Maadi Physio Center' } },
+        });
         if (!clinic) {
           clinic = await tx.clinic.create({
             data: {
+              tenantId: tenant.id,
               name: 'Seed Maadi Physio Center',
               addressLine: '12 Nile St, Maadi',
               phone: '+201000000001',
@@ -126,6 +181,7 @@ export async function runSeed(config: SeedConfig, client: PrismaClient): Promise
 
         const existingWindow = await tx.doctorWorkingWindow.findFirst({
           where: {
+            tenantId: tenant.id,
             doctorId: doctor.id,
             clinicId: clinic.id,
             weekday: 'MONDAY',
@@ -135,6 +191,7 @@ export async function runSeed(config: SeedConfig, client: PrismaClient): Promise
         if (!existingWindow) {
           await tx.doctorWorkingWindow.create({
             data: {
+              tenantId: tenant.id,
               doctorId: doctor.id,
               clinicId: clinic.id,
               weekday: 'MONDAY',
@@ -148,6 +205,96 @@ export async function runSeed(config: SeedConfig, client: PrismaClient): Promise
         } else {
           existing += 1;
           lines.push('doctor Monday window exists');
+        }
+      }
+
+      // Starter Therapy Categories for flexa-demo
+      const starterCategories = [
+        {
+          name: 'Orthopedic Rehabilitation',
+          description: 'Post-operative and musculoskeletal recovery programs.',
+          iconName: 'orthopedics',
+        },
+        {
+          name: 'Sports Physiotherapy',
+          description: 'Athletic injury rehabilitation and return-to-sport conditioning.',
+          iconName: 'sports',
+        },
+        {
+          name: 'Neurological Rehab',
+          description: 'Balance, gait, and neuromuscular mobility recovery.',
+          iconName: 'neurology',
+        },
+      ];
+      for (const cat of starterCategories) {
+        const foundCat = await tx.therapyCategory.findUnique({
+          where: { tenantId_name: { tenantId: tenant.id, name: cat.name } },
+        });
+        if (!foundCat) {
+          await tx.therapyCategory.create({
+            data: { tenantId: tenant.id, ...cat, isActive: true },
+          });
+          created += 1;
+          lines.push(`therapyCategory ${cat.name} created`);
+        } else {
+          existing += 1;
+          lines.push(`therapyCategory ${cat.name} exists`);
+        }
+      }
+
+      // 3 Default Treatment Packages for flexa-demo
+      const starterPackages = [
+        {
+          title: '5-Session Starter Plan',
+          sessions: 5,
+          cost: '950.00',
+          iconName: 'healing',
+          colorHex: '#457B9D',
+          features: ['Initial Evaluation', 'Targeted Manual Therapy', 'Home Exercise Plan'],
+          isPopular: false,
+        },
+        {
+          title: '10-Session Mobility Plan',
+          sessions: 10,
+          cost: '1800.00',
+          iconName: 'fitness_center',
+          colorHex: '#2A9D8F',
+          features: [
+            'Initial Evaluation',
+            'Manual Therapy & Modalities',
+            'Mid-Program Reassessment',
+            'Home Exercise Plan',
+          ],
+          isPopular: true,
+        },
+        {
+          title: '20-Session Comprehensive Rehab',
+          sessions: 20,
+          cost: '3400.00',
+          iconName: 'accessibility_new',
+          colorHex: '#E76F51',
+          features: [
+            'Full Biomechanical Assessment',
+            'Dedicated Rehab Specialist',
+            'Bi-Weekly Progress Reports',
+            'Priority Scheduling',
+          ],
+          isPopular: false,
+        },
+      ];
+      for (const pkg of starterPackages) {
+        const foundPkg = await tx.treatmentPackage.findUnique({
+          where: { tenantId_title: { tenantId: tenant.id, title: pkg.title } },
+        });
+        if (!foundPkg) {
+          await tx.treatmentPackage.create({
+            data: { tenantId: tenant.id, ...pkg, isActive: true },
+          });
+          created += 1;
+          lines.push(`treatmentPackage ${pkg.title} created`);
+        } else {
+          existing += 1;
+          lines.push(`treatmentPackage ${pkg.title} exists`);
         }
       }
     }

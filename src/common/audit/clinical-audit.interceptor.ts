@@ -8,6 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Observable, catchError, concatMap, from, throwError } from 'rxjs';
 
+import { requireTenantId } from '../decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../guards/jwt-auth.guard';
 import {
   CLINICAL_AUDIT_RESOURCE_KEY,
@@ -81,7 +82,10 @@ export class ClinicalAuditInterceptor implements NestInterceptor {
       return;
     }
 
+    const tenantId = requireTenantId(auth);
+
     await this.audit.record({
+      tenantId,
       requesterId: auth.userId,
       requesterRole: auth.role,
       subjectPatientId,

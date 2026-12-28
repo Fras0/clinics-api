@@ -6,6 +6,7 @@ import { bookAppointment, initClinicalHarness, slotAt, type ClinicalHarness } fr
 import { upcomingMonday } from './helpers/horizon-dates';
 import { bodyText, putRawObject, putSigned, rustfsClient, withDeclaredTypeBytes } from './helpers/direct-upload';
 import {
+  DEFAULT_TENANT_ID,
   bootAppAgainst,
   createIntegrationApp,
   destroyIntegrationApp,
@@ -226,6 +227,7 @@ describe('storage upload permissions (integration)', () => {
 
   it('reports a mismatch when an object exists with a different type', async () => {
     const key = buildStorageKey({
+      tenantId: DEFAULT_TENANT_ID,
       category: 'radiology',
       patientId: harness.actors.patientA.id,
       mimeType: 'image/jpeg',
@@ -304,6 +306,7 @@ describe('storage upload permissions (integration)', () => {
 
   it('does not call storage for an out-of-scope confirm, even when RustFS is down', async () => {
     const key = buildStorageKey({
+      tenantId: DEFAULT_TENANT_ID,
       category: 'radiology',
       patientId: harness.actors.patientB.id,
       mimeType: 'image/jpeg',

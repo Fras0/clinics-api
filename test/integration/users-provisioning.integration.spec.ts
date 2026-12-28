@@ -14,12 +14,14 @@ import {
   type InfrastructureHandles,
 } from '../setup/containers';
 import { applyMigrations } from '../setup/migrations';
+import { DEFAULT_TENANT_ID } from '../setup/nest-app';
 
 function newClient(url: string): PrismaClient {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 }
 
 const BASE_INPUT = {
+  tenantId: DEFAULT_TENANT_ID,
   password: 'LongEnough1!',
 } as const;
 
@@ -69,7 +71,7 @@ describe('account provisioning against PostgreSQL (integration)', () => {
     await service.provisionAccount(provisionInput);
 
     const stored = await client.user.findUnique({
-      where: { email },
+      where: { tenantId_email: { tenantId: DEFAULT_TENANT_ID, email } },
       include: { patientProfile: true, doctorProfile: true },
     });
     expect(stored).not.toBeNull();
@@ -127,11 +129,11 @@ describe('account provisioning against PostgreSQL (integration)', () => {
       profile: { fullName: 'Sus Pended', phone: '+1234567890' },
     });
     await client.user.update({
-      where: { email: 'suspended@test.com' },
+      where: { tenantId_email: { tenantId: DEFAULT_TENANT_ID, email: 'suspended@test.com' } },
       data: { status: 'SUSPENDED' },
     });
     const stored = await client.user.findUniqueOrThrow({
-      where: { email: 'suspended@test.com' },
+      where: { tenantId_email: { tenantId: DEFAULT_TENANT_ID, email: 'suspended@test.com' } },
     });
     expect(() => service.requireActiveForVerification(stored.status)).toThrow(
       AccountSuspendedError,

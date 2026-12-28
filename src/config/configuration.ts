@@ -36,6 +36,7 @@ export interface ApplicationConfiguration {
   readonly followUpReminderLeadDays: number;
   readonly clinicalAuditRetentionYears: number;
   readonly storage: StorageConfiguration;
+  readonly corsOrigins: readonly string[];
   readonly apiDocsEnabled: boolean;
   readonly rateLimitEnabled: boolean;
   readonly rateLimitClinicMax: number;
@@ -100,6 +101,11 @@ function buildConfiguration(env: EnvironmentVariables): ApplicationConfiguration
           .filter((origin) => origin.length > 0),
       ),
     }),
+    corsOrigins: Object.freeze(
+      env.CORS_ORIGINS.split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0),
+    ),
     apiDocsEnabled: env.API_DOCS_ENABLED,
     rateLimitEnabled: env.RATE_LIMIT_ENABLED,
     rateLimitClinicMax: env.RATE_LIMIT_CLINIC_MAX,

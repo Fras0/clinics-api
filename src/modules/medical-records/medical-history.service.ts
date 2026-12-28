@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { AppointmentStatus, Prisma, type MedicalRecord } from '@prisma/client';
 
+import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { buildPage, toSkipTake, type Page } from '../../common/pagination';
 import { localCalendarDate } from '../../common/time/clinic-time';
@@ -83,20 +85,24 @@ export class MedicalHistoryService {
     query: ListMedicalHistoryQueryDto,
     auth: AuthContext,
   ): Promise<Page<MedicalHistoryEntryView>> {
+    const tenantId = requireTenantId(auth);
+
     const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
-    const isTreatingDoctor =
-      auth.role === 'DOCTOR' ? await this.isTreatingDoctor(auth.userId, patientId) : false;
+    const treating =
+      auth.role === 'DOCTOR'
+        ? await isTreatingDoctor(this.prisma, tenantId, auth.userId, patientId)
+        : false;
 
     const hasRecordsAtAssignedClinic =
       auth.role === 'RECEPTIONIST'
-        ? await this.hasRecordsAtClinics(patientId, assignedClinicIds)
+        ? await this.hasRecordsAtClinics(tenantId, patientId, assignedClinicIds)
         : false;
 
     const subject: ClinicalScopeSubject = {
       userId: auth.userId,
       role: auth.role,
       assignedClinicIds,
-      isTreatingDoctor,
+      isTreatingDoctor: treating,
     };
 
     const access = resolveMedicalHistoryAccess(subject, patientId, hasRecordsAtAssignedClinic);
@@ -104,9 +110,19 @@ export class MedicalHistoryService {
       throw new MedicalHistoryNotFoundError();
     }
 
+    if (auth.role === 'ADMIN') {
+      const patient = await this.prisma.user.findFirst({
+        where: { id: patientId, tenantId },
+        select: { id: true },
+      });
+      if (!patient) {
+        throw new MedicalHistoryNotFoundError();
+      }
+    }
+
     this.auditContext.setSubjectPatient(patientId);
 
-    const where: Prisma.MedicalRecordWhereInput = { patientId };
+    const where: Prisma.MedicalRecordWhereInput = { tenantId, patientId };
     if (receptionistViewOnly(subject)) {
       where.clinicId = { in: [...assignedClinicIds] };
     }
@@ -124,6 +140,7 @@ export class MedicalHistoryService {
           clinic: { select: { timezone: true, name: true } },
           doctor: { select: { doctorProfile: { select: { fullName: true } } } },
           prescriptions: {
+            where: { tenantId },
             select: {
               id: true,
               issuedAt: true,
@@ -177,19 +194,8 @@ export class MedicalHistoryService {
     };
   }
 
-  private async isTreatingDoctor(doctorId: string, patientId: string): Promise<boolean> {
-    const pairing = await this.prisma.appointment.findFirst({
-      where: {
-        doctorId,
-        patientId,
-        status: { not: 'CANCELLED' },
-      },
-      select: { id: true },
-    });
-    return pairing !== null;
-  }
-
   private async hasRecordsAtClinics(
+    tenantId: string,
     patientId: string,
     clinicIds: readonly string[],
   ): Promise<boolean> {
@@ -197,7 +203,7 @@ export class MedicalHistoryService {
       return false;
     }
     const record = await this.prisma.medicalRecord.findFirst({
-      where: { patientId, clinicId: { in: [...clinicIds] } },
+      where: { tenantId, patientId, clinicId: { in: [...clinicIds] } },
       select: { id: true },
     });
     return record !== null;

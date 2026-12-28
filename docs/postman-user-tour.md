@@ -863,3 +863,24 @@ docker compose stop
 ```
 
 `docker compose down` stops and removes the containers. The RustFS volume `rustfs-data` keeps uploaded objects. `docker compose down -v` deletes that volume and the files in it. Postgres data for this compose file is not on a named volume, so removing the Postgres container drops the database. After that, run `npm run db:migrate` and `npm run db:seed` again.
+
+
+---
+
+## Multi-Tenant Onboarding, Auth Lifecycle & Practice Catalog Walkthrough (`011`)
+
+1. **Sign in as `SUPER_ADMIN`** (omit `tenantSlug` and `X-Tenant-Slug`):
+   - `POST /api/v1/auth/login` with `{ "email": "superadmin@flexa.local", "password": "<SEED_ADMIN_PASSWORD>" }`.
+2. **Provision a Practice Tenant**:
+   - `POST /api/v1/platform/tenants` with `{ slug, name, admin: { email, password, firstName, lastName, phone } }`.
+3. **Sign in as Tenant `ADMIN`** (supply `tenantSlug` in body or `X-Tenant-Slug` header):
+   - `POST /api/v1/auth/login` with `{ "tenantSlug": "flexa-demo", "email": "...", "password": "..." }`.
+4. **Profile, Password Lifecycle & Staff Provisioning**:
+   - `GET /api/v1/auth/me` & `PATCH /api/v1/auth/me`
+   - `PATCH /api/v1/auth/password` (revokes and deletes all active sessions)
+   - `POST /api/v1/users`, `GET /api/v1/users`, `PATCH /api/v1/users/:userId/status`
+   - `POST /api/v1/users/:userId/password-reset-token` → `POST /api/v1/auth/reset-password`
+5. **Practice Catalog & Doctors Directory**:
+   - `GET/POST/PATCH/DELETE /api/v1/therapy-categories`
+   - `GET/POST/PATCH/DELETE /api/v1/treatment-packages`
+   - `GET/POST/GET:id/PATCH:id/DELETE:id /api/v1/doctors`

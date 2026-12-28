@@ -51,6 +51,14 @@ export class SessionRegistryService {
     expiresAt: Date,
   ): Promise<{ sessionId: string; recordId: string }> {
     return this.db.$transaction(async (tx) => {
+      await tx.authSession.deleteMany({
+        where: {
+          userId,
+          renewalCredentials: {
+            none: { expiresAt: { gt: new Date() } },
+          },
+        },
+      });
       await tx.authSession.create({ data: { id: sessionId, userId } });
       await tx.renewalCredential.create({
         data: {
@@ -117,40 +125,37 @@ export class SessionRegistryService {
         select: { sessionId: true },
       });
       if (presented !== null) {
-        await tx.renewalCredential.updateMany({
-          where: {
-            sessionId: presented.sessionId,
-            status: { in: ['ACTIVE', 'ROTATED'] },
-          },
-          data: { status: 'REVOKED' },
+        await tx.authSession.deleteMany({
+          where: { id: presented.sessionId },
         });
       }
       return 'REPLAY';
     });
   }
 
-  /** Marks one session's outstanding renewal credentials REVOKED. Other sessions of the same user stay untouched. */
+  /** Deletes one session lineage (cascading its renewal credentials). Other sessions stay untouched. */
   async revokeSession(sessionId: string): Promise<void> {
     await this.db.$transaction(async (tx) => {
-      await tx.renewalCredential.updateMany({
-        where: {
-          sessionId,
-          status: { in: ['ACTIVE', 'ROTATED'] },
-        },
-        data: { status: 'REVOKED' },
+      await tx.authSession.deleteMany({
+        where: { id: sessionId },
       });
     });
   }
 
-  /** Marks every outstanding renewal credential of the user REVOKED. */
+  /** Deletes every AuthSession row (cascading RenewalCredential) for the user. */
   async revokeAllSessionsForUser(userId: string): Promise<void> {
     await this.db.$transaction(async (tx) => {
-      await tx.renewalCredential.updateMany({
-        where: {
-          userId,
-          status: { in: ['ACTIVE', 'ROTATED'] },
-        },
-        data: { status: 'REVOKED' },
+      await tx.authSession.deleteMany({
+        where: { userId },
+      });
+    });
+  }
+
+  /** Deletes every AuthSession row (cascading RenewalCredential) for all users in a tenant. */
+  async revokeAllSessionsForTenant(tenantId: string): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      await tx.authSession.deleteMany({
+        where: { user: { tenantId } },
       });
     });
   }

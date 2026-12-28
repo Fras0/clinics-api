@@ -130,4 +130,29 @@ describe('hardening environment (010)', () => {
     expect(config.otelExporterOtlpEndpoint).toBe('http://localhost:4318');
     expect(config.redisPassword).toBe('local-redis');
   });
+
+  it('parses CORS_ORIGINS into a frozen array and rejects invalid origins', () => {
+    const emptyConfig = loadConfiguration(environment());
+    expect(emptyConfig.corsOrigins).toEqual([]);
+
+    const configured = loadConfiguration(
+      environment({
+        CORS_ORIGINS: 'http://localhost:8080, https://app.flexa.clinic ',
+      }),
+    );
+    expect(configured.corsOrigins).toEqual([
+      'http://localhost:8080',
+      'https://app.flexa.clinic',
+    ]);
+
+    const issues = issuesOf({
+      CORS_ORIGINS: 'http://localhost:8080,not-a-url',
+    });
+    expect(issues).toContain('CORS_ORIGINS');
+
+    const pathIssues = issuesOf({
+      CORS_ORIGINS: 'https://app.flexa.clinic/subpath',
+    });
+    expect(pathIssues).toContain('CORS_ORIGINS');
+  });
 });

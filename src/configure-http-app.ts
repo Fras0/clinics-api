@@ -19,11 +19,34 @@ import { ErrorEnvelopeDto } from './openapi/error-envelope.dto';
  */
 export function configureHttpApp(
   app: INestApplication,
-  config: Pick<ApplicationConfiguration, 'trustProxy' | 'apiDocsEnabled'>,
+  config: Pick<ApplicationConfiguration, 'trustProxy' | 'apiDocsEnabled'> & {
+    readonly corsOrigins?: readonly string[];
+  },
 ): void {
   if (config.trustProxy) {
     (app as NestExpressApplication).set('trust proxy', 1);
   }
+  const allowedOrigins = new Set(config.corsOrigins ?? []);
+  app.enableCors({
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+      if (!origin) {
+        callback(null, false);
+        return;
+      }
+      callback(null, allowedOrigins.has(origin));
+    },
+    credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: [
+      'Authorization',
+      'Content-Type',
+      'Accept-Language',
+      'x-custom-lang',
+      'X-Tenant-Slug',
+      'X-Request-Id',
+    ],
+    exposedHeaders: ['X-Request-Id'],
+  });
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/live', 'health/ready'] });
   mountRequestId(app);
   mountCatalogRateLimit(app);
@@ -64,6 +87,12 @@ function mountCatalog(app: INestApplication): void {
           in: 'header',
           required: false,
           description: 'Overrides Accept-Language when set to en or ar.',
+        },
+        {
+          name: 'X-Tenant-Slug',
+          in: 'header',
+          required: false,
+          description: 'Practice tenant slug for public authentication endpoints (login/register).',
         },
       )
       .build(),

@@ -131,6 +131,7 @@ describe('production Compose package (e2e)', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
+        tenantSlug: 'default',
         email: 'before-migrate@example.com',
         password: 'patient-pass-1',
         fullName: 'Before Migrate',
@@ -169,7 +170,7 @@ describe('production Compose package (e2e)', () => {
         (async () => {
           const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
           const passwordHash = await bcrypt.hash(${JSON.stringify(ADMIN_PASSWORD)}, 12);
-          await client.user.create({ data: { email: ${JSON.stringify(ADMIN_EMAIL)}, passwordHash, role: 'ADMIN' } });
+          await client.user.create({ data: { tenantId: '00000000-0000-4000-8000-000000000001', email: ${JSON.stringify(ADMIN_EMAIL)}, passwordHash, role: 'ADMIN' } });
           await client.$disconnect();
         })().catch((error) => { console.error(error); process.exit(1); });
       `,
@@ -178,7 +179,7 @@ describe('production Compose package (e2e)', () => {
     const adminLogin = await json('/api/v1/auth/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+      body: JSON.stringify({ tenantSlug: 'default', email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
     });
     expect(adminLogin.status).toBe(200);
     const adminToken = (adminLogin.body['tokens'] as { accessToken: string }).accessToken;
@@ -203,6 +204,7 @@ describe('production Compose package (e2e)', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
+        tenantSlug: 'default',
         email: 'prod-patient@example.com',
         password: 'patient-pass-1',
         fullName: 'Prod Patient',

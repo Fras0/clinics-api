@@ -3,6 +3,7 @@ import { AppointmentStatus } from '@prisma/client';
 
 import { APP_CONFIG, type ApplicationConfiguration } from '../../config/configuration';
 import { isTreatingDoctor } from '../../common/access/treating-doctor';
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { cleanDisplayName } from './display-name';
@@ -66,7 +67,8 @@ export class StorageService {
     input: CreateUploadPermissionDto,
     auth: AuthContext,
   ): Promise<UploadPermissionView> {
-    await this.assertPatientInScope(input.patientId, auth);
+    const tenantId = requireTenantId(auth);
+    await this.assertPatientInScope(input.patientId, tenantId, auth);
     if (input.sizeBytes > this.config.storage.maxFileSizeBytes) {
       throw new StorageFileTooLargeError();
     }
@@ -75,6 +77,7 @@ export class StorageService {
       throw new StorageDisplayNameInvalidError();
     }
     const storageKey = buildStorageKey({
+      tenantId,
       category: input.category === 'RADIOLOGY' ? 'radiology' : 'lab_test',
       patientId: input.patientId,
       mimeType: input.mimeType,
@@ -96,11 +99,15 @@ export class StorageService {
   }
 
   async confirm(input: ConfirmFileDto, auth: AuthContext): Promise<ConfirmedFileView> {
+    const tenantId = requireTenantId(auth);
     const parsed = parseStorageKey(input.storageKey);
     if (!parsed.ok) {
       throw new StorageInvalidKeyError();
     }
-    await this.assertPatientInScope(parsed.patientId, auth);
+    if (parsed.tenantId !== tenantId.toLowerCase()) {
+      throw new StorageObjectNotFoundError();
+    }
+    await this.assertPatientInScope(parsed.patientId, tenantId, auth);
     const head = await this.objects.head(input.storageKey);
     if (head === undefined) {
       throw new StorageObjectNotFoundError();
@@ -127,7 +134,11 @@ export class StorageService {
   }
 
   /** Presign a GET for a record the caller has already been allowed to read. */
-  async createDownloadUrl(record: DownloadSource): Promise<DownloadUrlView> {
+  async createDownloadUrl(record: DownloadSource, tenantId: string): Promise<DownloadUrlView> {
+    const parsed = parseStorageKey(record.storageKey);
+    if (!parsed.ok || parsed.tenantId !== tenantId.toLowerCase()) {
+      throw new StorageObjectNotFoundError();
+    }
     const cleaned = cleanDisplayName(record.displayName);
     const presigned = await this.objects.presignGet({
       key: record.storageKey,
@@ -148,9 +159,13 @@ export class StorageService {
     return this.objects.readPrefix(key, byteCount);
   }
 
-  private async assertPatientInScope(patientId: string, auth: AuthContext): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: patientId },
+  private async assertPatientInScope(
+    patientId: string,
+    tenantId: string,
+    auth: AuthContext,
+  ): Promise<void> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: patientId, tenantId },
       select: { role: true },
     });
     if (user === null || user.role !== 'PATIENT') {
@@ -160,22 +175,26 @@ export class StorageService {
       return;
     }
     if (auth.role === 'DOCTOR') {
-      if (!(await isTreatingDoctor(this.prisma, auth.userId, patientId))) {
+      if (!(await isTreatingDoctor(this.prisma, tenantId, auth.userId, patientId))) {
         throw new StorageObjectNotFoundError();
       }
       return;
     }
     if (auth.role === 'RECEPTIONIST') {
-      await this.assertReceptionistAppointment(patientId, auth.userId);
+      await this.assertReceptionistAppointment(patientId, tenantId, auth.userId);
       return;
     }
     throw new StorageObjectNotFoundError();
   }
 
   /** Same non-cancelled appointment rule as prescriptions, duplicated on purpose. */
-  private async assertReceptionistAppointment(patientId: string, receptionistId: string): Promise<void> {
+  private async assertReceptionistAppointment(
+    patientId: string,
+    tenantId: string,
+    receptionistId: string,
+  ): Promise<void> {
     const assignments = await this.prisma.receptionistClinicAssignment.findMany({
-      where: { userId: receptionistId },
+      where: { tenantId, userId: receptionistId },
       select: { clinicId: true },
     });
     const clinicIds = assignments.map((assignment) => assignment.clinicId);
@@ -184,6 +203,7 @@ export class StorageService {
     }
     const appointment = await this.prisma.appointment.findFirst({
       where: {
+        tenantId,
         patientId,
         clinicId: { in: clinicIds },
         status: { not: AppointmentStatus.CANCELLED },

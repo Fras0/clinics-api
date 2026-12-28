@@ -10,6 +10,7 @@ import {
 import { upcomingMonday } from './helpers/horizon-dates';
 import { authorizeUpload, bodyText, objectExists, rustfsClient } from './helpers/direct-upload';
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -130,6 +131,7 @@ describe('radiology records (integration)', () => {
   it('refuses a missing object and a user who is not a patient without writing a row', async () => {
     const before = await harness.client.radiologyRecord.count();
     const missingKey = buildStorageKey({
+      tenantId: DEFAULT_TENANT_ID,
       category: 'radiology',
       patientId: harness.actors.patientA.id,
       mimeType: 'image/jpeg',
@@ -142,6 +144,7 @@ describe('radiology records (integration)', () => {
     expect(bodyText(missing.body)).toBe('The file was not found.');
 
     const doctorKey = buildStorageKey({
+      tenantId: DEFAULT_TENANT_ID,
       category: 'radiology',
       patientId: harness.actors.doctorA.id,
       mimeType: 'image/jpeg',

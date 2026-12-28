@@ -6,6 +6,8 @@ import request from 'supertest';
 import { localCalendarDate, localMinutesToInstant } from '../../src/common/time/clinic-time';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -46,6 +48,7 @@ describe('doctor day (integration)', () => {
           ? { fullName, specialty: 'General Practice' }
           : { fullName };
     const provisioned = await users.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email,
       password: PASSWORD,
       role,
@@ -53,7 +56,7 @@ describe('doctor day (integration)', () => {
     });
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email, password: PASSWORD })
+      .send({ email, password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     return { id: provisioned.id, token: response.body.tokens.accessToken as string };
   }
@@ -135,6 +138,7 @@ describe('doctor day (integration)', () => {
       const startsAt = at(hour, minute);
       await client.appointment.create({
         data: {
+          tenantId: DEFAULT_TENANT_ID,
           patientId: patient.id,
           doctorId: doctor.id,
           clinicId,
@@ -148,6 +152,7 @@ describe('doctor day (integration)', () => {
 
     const other = await client.appointment.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         patientId: firstPatient.id,
         doctorId: doctorB.id,
         clinicId,
@@ -166,6 +171,7 @@ describe('doctor day (integration)', () => {
     await client.doctorWorkingWindow.createMany({
       data: [
         {
+          tenantId: DEFAULT_TENANT_ID,
           doctorId: naming.id,
           clinicId: alpha,
           weekday: 'TUESDAY',
@@ -174,6 +180,7 @@ describe('doctor day (integration)', () => {
           slotMinutes: 30,
         },
         {
+          tenantId: DEFAULT_TENANT_ID,
           doctorId: naming.id,
           clinicId: delta,
           weekday: 'TUESDAY',
@@ -187,6 +194,7 @@ describe('doctor day (integration)', () => {
     const betaStart = new Date(Date.UTC(2026, 5, 2, 10, 0, 0));
     await client.appointment.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         patientId: firstPatient.id,
         doctorId: naming.id,
         clinicId: beta,
@@ -203,6 +211,7 @@ describe('doctor day (integration)', () => {
     const todayStart = localMinutesToInstant(todayDate, 600, 'Africa/Cairo');
     await client.appointment.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         patientId: firstPatient.id,
         doctorId: today.id,
         clinicId: cairo,

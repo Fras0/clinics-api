@@ -47,6 +47,34 @@ export const envSchema = z
     STORAGE_PRESIGN_EXPIRY_SECONDS: z.coerce.number().int().positive().default(900),
     STORAGE_MAX_FILE_SIZE_BYTES: z.coerce.number().int().positive().default(52_428_800),
     STORAGE_CORS_ORIGINS: z.string().min(1).default('http://localhost:3000'),
+    CORS_ORIGINS: z
+      .string()
+      .default('')
+      .superRefine((value, ctx) => {
+        const origins = value
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0);
+        for (const origin of origins) {
+          try {
+            const parsed = new URL(origin);
+            if (
+              (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+              parsed.origin !== origin
+            ) {
+              ctx.addIssue({
+                code: 'custom',
+                message: `Invalid CORS origin "${origin}": expected http(s) origin without path`,
+              });
+            }
+          } catch {
+            ctx.addIssue({
+              code: 'custom',
+              message: `Invalid CORS origin "${origin}": must be a valid http(s) URL origin`,
+            });
+          }
+        }
+      }),
     API_DOCS_ENABLED: z.enum(['true', 'false']).optional(),
     RATE_LIMIT_ENABLED: z
       .enum(['true', 'false'])

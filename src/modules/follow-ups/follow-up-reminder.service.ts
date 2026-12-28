@@ -27,7 +27,7 @@ export class FollowUpReminderService {
    */
   async emitDueReminders(now: Date): Promise<number> {
     const pending = await this.prisma.followUp.findMany({
-      where: { status: FollowUpStatus.PENDING },
+      where: { status: FollowUpStatus.PENDING, tenant: { status: 'ACTIVE' } },
       select: {
         id: true,
         recommendedDate: true,

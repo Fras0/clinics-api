@@ -33,7 +33,18 @@ const ACTIVE_USER: UserRow = {
 
 function newAuthService(userRow: UserRow | null) {
   const db = {
-    user: { findUnique: jest.fn().mockResolvedValue(userRow) },
+    tenant: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: '00000000-0000-4000-8000-000000000001',
+        slug: 'default',
+        name: 'Default Practice',
+        status: 'ACTIVE',
+      }),
+    },
+    user: {
+      findUnique: jest.fn().mockResolvedValue(userRow),
+      findFirst: jest.fn().mockResolvedValue(userRow),
+    },
   };
   const hasher = { verify: jest.fn().mockResolvedValue(false) };
   const service = new AuthService(

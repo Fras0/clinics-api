@@ -4,6 +4,7 @@ import {
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
+import { trace } from '@opentelemetry/api';
 import type { Request, Response } from 'express';
 import { Observable, tap } from 'rxjs';
 
@@ -29,9 +30,11 @@ export class RequestLogInterceptor implements NestInterceptor {
     if (auth !== undefined) {
       setRequestAuthContext({
         userId: auth.userId,
+        tenantId: auth.tenantId,
         sessionId: auth.sessionId,
         credentialId: auth.jti,
       });
+      trace.getActiveSpan()?.setAttribute('clinic.tenant_id', auth.tenantId ?? 'platform');
     }
 
     return next.handle().pipe(

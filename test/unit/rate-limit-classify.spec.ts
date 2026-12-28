@@ -14,10 +14,11 @@ describe('classifyRequest (unit)', () => {
     expect(classifyRequest('GET', '/api/docs/swagger-ui.css')).toBe('catalog');
   });
 
-  it('classifies register, login, and renew as credential attempts', () => {
+  it('classifies register, login, renew, and reset-password as credential attempts', () => {
     expect(classifyRequest('POST', '/api/v1/auth/register')).toBe('credential');
     expect(classifyRequest('POST', '/api/v1/auth/login')).toBe('credential');
     expect(classifyRequest('POST', '/api/v1/auth/renew')).toBe('credential');
+    expect(classifyRequest('POST', '/api/v1/auth/reset-password')).toBe('credential');
   });
 
   it('classifies sign-out, current session, and clinic routes as clinic operations', () => {

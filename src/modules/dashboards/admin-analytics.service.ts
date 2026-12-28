@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { AppointmentStatus } from '@prisma/client';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
+import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { localMinutesToInstant } from '../../common/time/clinic-time';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AdminReviewScope, AdminReviewView, AdminVolumeBlock } from './admin-analytics-cache';
@@ -68,9 +70,14 @@ export class AdminAnalyticsService {
     private readonly cache: AdminAnalyticsCache,
   ) {}
 
-  async getReview(query: AdminAnalyticsQueryDto, now: Date): Promise<AdminReviewView> {
+  async getReview(
+    auth: AuthContext,
+    query: AdminAnalyticsQueryDto,
+    now: Date,
+  ): Promise<AdminReviewView> {
+    const tenantId = requireTenantId(auth);
     const requestedClinic = query.clinicId
-      ? await this.prisma.clinic.findUnique({ where: { id: query.clinicId } })
+      ? await this.prisma.clinic.findFirst({ where: { id: query.clinicId, tenantId } })
       : null;
     if (query.clinicId && !requestedClinic) {
       throw new ClinicNotFoundError();
@@ -83,6 +90,7 @@ export class AdminAnalyticsService {
     }
 
     const scope: AdminReviewScope = {
+      tenantId,
       startDate: query.startDate,
       endDate: query.endDate,
       clinicId: query.clinicId ?? null,
@@ -96,7 +104,7 @@ export class AdminAnalyticsService {
       }
     }
 
-    const view = await this.calculate(query, requestedClinic, now);
+    const view = await this.calculate(tenantId, query, requestedClinic, now);
     try {
       await this.cache.write(scope, view);
     } catch (error) {
@@ -108,12 +116,14 @@ export class AdminAnalyticsService {
   }
 
   private async calculate(
+    tenantId: string,
     query: AdminAnalyticsQueryDto,
     requestedClinic: { id: string; name: string; isActive: boolean } | null,
     now: Date,
   ): Promise<AdminReviewView> {
     const bounds = coarseBounds(query.startDate, query.endDate);
     const scope = {
+      tenantId,
       startDate: query.startDate,
       endDate: query.endDate,
       clinicId: query.clinicId ?? null,
@@ -123,13 +133,15 @@ export class AdminAnalyticsService {
     const aggregates = await loadVisitAggregates(this.prisma, scope);
     const popular = await loadPopularStartTimes(this.prisma, scope);
 
-    const clinics = requestedClinic ? [requestedClinic] : await this.clinicsInPractice(aggregates);
+    const clinics = requestedClinic
+      ? [requestedClinic]
+      : await this.clinicsInPractice(tenantId, aggregates);
     const clinicIds = clinics.map((clinic) => clinic.id);
     const windows =
       clinicIds.length === 0
         ? []
         : await this.prisma.doctorWorkingWindow.findMany({
-            where: { clinicId: { in: clinicIds } },
+            where: { tenantId, clinicId: { in: clinicIds } },
             include: { clinic: { select: { timezone: true } } },
           });
     const doctorIds = [
@@ -142,7 +154,7 @@ export class AdminAnalyticsService {
       doctorIds.length === 0
         ? []
         : await this.prisma.user.findMany({
-            where: { id: { in: doctorIds } },
+            where: { tenantId, id: { in: doctorIds } },
             select: { id: true, doctorProfile: { select: { fullName: true } } },
           });
     const names = new Map<string, string>();
@@ -164,6 +176,7 @@ export class AdminAnalyticsService {
         ? []
         : await this.prisma.doctorTimeOff.findMany({
             where: {
+              tenantId,
               doctorId: { in: doctorIds },
               startsAt: { lt: bounds.latest },
               endsAt: { gt: bounds.earliest },
@@ -257,10 +270,11 @@ export class AdminAnalyticsService {
   }
 
   private async clinicsInPractice(
+    tenantId: string,
     aggregates: readonly VisitAggregate[],
   ): Promise<Array<{ id: string; name: string; isActive: boolean }>> {
     const active = await this.prisma.clinic.findMany({
-      where: { isActive: true },
+      where: { tenantId, isActive: true },
       select: { id: true, name: true, isActive: true },
     });
     const known = new Set(active.map((clinic) => clinic.id));
@@ -271,7 +285,7 @@ export class AdminAnalyticsService {
       return active;
     }
     const extras = await this.prisma.clinic.findMany({
-      where: { id: { in: extraIds } },
+      where: { tenantId, id: { in: extraIds } },
       select: { id: true, name: true, isActive: true },
     });
     return [...active, ...extras];

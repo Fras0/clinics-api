@@ -5,6 +5,8 @@ import request from 'supertest';
 
 import { UsersService } from '../../src/modules/users/users.service';
 import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -55,6 +57,7 @@ describe('doctor day missing records (integration)', () => {
           ? { fullName, specialty: 'General Practice' }
           : { fullName };
     const provisioned = await users.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email,
       password: PASSWORD,
       role,
@@ -62,7 +65,7 @@ describe('doctor day missing records (integration)', () => {
     });
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email, password: PASSWORD })
+      .send({ email, password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     return { id: provisioned.id, token: response.body.tokens.accessToken as string };
   }
@@ -106,6 +109,7 @@ describe('doctor day missing records (integration)', () => {
     ): Promise<string> {
       const created = await client.appointment.create({
         data: {
+          tenantId: DEFAULT_TENANT_ID,
           patientId,
           doctorId,
           clinicId,
@@ -129,6 +133,7 @@ describe('doctor day missing records (integration)', () => {
 
     await client.medicalRecord.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         appointmentId: recordedId,
         patientId: lina.id,
         doctorId,

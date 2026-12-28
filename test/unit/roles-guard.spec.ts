@@ -17,6 +17,7 @@ function authContext(overrides?: Partial<AuthContext>): AuthContext {
   return {
     userId: 'user-0001',
     role: 'DOCTOR',
+    tenantId: 'tenant-0001',
     sessionId: 'session-0001',
     jti: 'credential-0001',
     exp: 4_102_444_800,

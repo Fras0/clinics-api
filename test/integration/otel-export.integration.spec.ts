@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import request from 'supertest';
 
 import {
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -19,6 +20,7 @@ describe('optional OpenTelemetry export (integration)', () => {
       const registered = await request(appRef.app.getHttpServer())
         .post('/api/v1/auth/register')
         .send({
+          tenantSlug: DEFAULT_TENANT_SLUG,
           email: 'otel-off@example.com',
           password: 'otel-pass-1',
           fullName: 'Otel Off',
@@ -68,6 +70,7 @@ describe('optional OpenTelemetry export (integration)', () => {
       const registered = await request(appRef.app.getHttpServer())
         .post('/api/v1/auth/register')
         .send({
+          tenantSlug: DEFAULT_TENANT_SLUG,
           email: 'otel-on@example.com',
           password: 'otel-pass-1',
           fullName: 'Otel On',

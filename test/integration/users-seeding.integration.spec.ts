@@ -8,6 +8,7 @@ import {
   type InfrastructureHandles,
 } from '../setup/containers';
 import { applyMigrations } from '../setup/migrations';
+import { DEFAULT_TENANT_ID } from '../setup/nest-app';
 
 function newClient(url: string): PrismaClient {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
@@ -93,7 +94,7 @@ describe('repeatable environment seeding (integration)', () => {
     expect(patient.patientProfile?.phone).toBeTruthy();
 
     const clinic = await client.clinic.findUnique({
-      where: { name: 'Seed Maadi Physio Center' },
+      where: { tenantId_name: { tenantId: DEFAULT_TENANT_ID, name: 'Seed Maadi Physio Center' } },
     });
     expect(clinic?.timezone).toBe('Africa/Cairo');
     expect(

@@ -1,6 +1,7 @@
 import { FollowUpNotificationType, FollowUpStatus } from '@prisma/client';
 
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -42,6 +43,7 @@ describe('clinical database constraints (integration)', () => {
 
     const followUp = await harness.client.followUp.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         recordId,
         patientId: harness.actors.patientA.id,
         recommendingDoctorId: harness.actors.doctorA.id,
@@ -73,6 +75,7 @@ describe('clinical database constraints (integration)', () => {
     await expect(
       harness.client.medicalRecord.create({
         data: {
+          tenantId: DEFAULT_TENANT_ID,
           appointmentId,
           patientId: harness.actors.patientA.id,
           doctorId: harness.actors.doctorA.id,
@@ -108,6 +111,7 @@ describe('clinical database constraints (integration)', () => {
 
     await harness.client.followUp.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         recordId: record.id,
         patientId: harness.actors.patientA.id,
         recommendingDoctorId: harness.actors.doctorA.id,
@@ -122,6 +126,7 @@ describe('clinical database constraints (integration)', () => {
     await expect(
       harness.client.followUp.create({
         data: {
+          tenantId: DEFAULT_TENANT_ID,
           recordId: record.id,
           patientId: harness.actors.patientA.id,
           recommendingDoctorId: harness.actors.doctorA.id,

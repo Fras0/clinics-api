@@ -8,6 +8,9 @@ import { startInfrastructure, stopInfrastructure, type InfrastructureHandles } f
 import { applyMigrations } from './migrations';
 import { startOpenTelemetry } from '../../src/observability/otel';
 
+export const DEFAULT_TENANT_ID = '00000000-0000-4000-8000-000000000001';
+export const DEFAULT_TENANT_SLUG = 'default';
+
 export interface AppTestContext {
   app: INestApplication;
   infra: InfrastructureHandles;

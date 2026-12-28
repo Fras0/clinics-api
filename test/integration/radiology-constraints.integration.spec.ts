@@ -1,6 +1,7 @@
 import { DiagramCategory, ScanType } from '@prisma/client';
 
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -137,6 +138,7 @@ describe('radiology and diagram database constraints (integration)', () => {
 
   function validRecord() {
     return {
+      tenantId: DEFAULT_TENANT_ID,
       patientId: harness.actors.patientA.id,
       authorId: harness.actors.doctorA.id,
       scanType: ScanType.XRAY,
@@ -144,13 +146,14 @@ describe('radiology and diagram database constraints (integration)', () => {
       displayName: 'knee.jpg',
       mimeType: 'image/jpeg',
       fileSizeBytes: 128,
-      storageKey: `radiology/${harness.actors.patientA.id}/${crypto.randomUUID()}.jpg`,
+      storageKey: `${DEFAULT_TENANT_ID}/radiology/${harness.actors.patientA.id}/${crypto.randomUUID()}.jpg`,
       status: 'AVAILABLE' as const,
     };
   }
 
   function validDiagram(category: DiagramCategory) {
     return {
+      tenantId: DEFAULT_TENANT_ID,
       patientId: harness.actors.patientA.id,
       authorId: harness.actors.doctorA.id,
       testName: `Constraint ${category}`,

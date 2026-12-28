@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma, type AppointmentStatus } from '@prisma/client';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
+import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { localMinutesToInstant } from '../../common/time/clinic-time';
 import { APP_CONFIG, type ApplicationConfiguration } from '../../config/configuration';
 import { PrismaService } from '../prisma/prisma.service';
@@ -40,15 +42,17 @@ export class DoctorDayService {
     @Inject(APP_CONFIG) private readonly config: ApplicationConfiguration,
   ) {}
 
-  async getDay(doctorId: string, query: DoctorDayQueryDto, now: Date): Promise<DoctorDayView> {
+  async getDay(auth: AuthContext, query: DoctorDayQueryDto, now: Date): Promise<DoctorDayView> {
+    const tenantId = requireTenantId(auth);
+    const doctorId = auth.userId;
     const scope: DoctorDayScope = query.date === undefined ? 'today' : `date:${query.date}`;
-    const cached = await this.cache.read(doctorId, scope);
+    const cached = await this.cache.read(tenantId, doctorId, scope);
     if (cached) {
       return cached;
     }
-    const view = await this.calculate(doctorId, query.date, now);
+    const view = await this.calculate(tenantId, doctorId, query.date, now);
     try {
-      await this.cache.write(doctorId, scope, view);
+      await this.cache.write(tenantId, doctorId, scope, view);
     } catch (error) {
       this.logger.warn(
         `Doctor day cache write failed for ${doctorId}: ${error instanceof Error ? error.message : String(error)}`,
@@ -58,6 +62,7 @@ export class DoctorDayService {
   }
 
   private async calculate(
+    tenantId: string,
     doctorId: string,
     requestedDate: string | undefined,
     now: Date,
@@ -68,17 +73,18 @@ export class DoctorDayService {
 
     const [windows, padRows, stillOpenRows] = await Promise.all([
       this.prisma.doctorWorkingWindow.findMany({
-        where: { doctorId },
+        where: { tenantId, doctorId },
         include: {
           clinic: { select: { id: true, name: true, timezone: true, isActive: true } },
         },
       }),
       this.prisma.appointment.findMany({
-        where: { doctorId, startsAt: { gte: earliest, lt: latest } },
+        where: { tenantId, doctorId, startsAt: { gte: earliest, lt: latest } },
         include: appointmentInclude,
       }),
       this.prisma.appointment.findMany({
         where: {
+          tenantId,
           doctorId,
           status: { in: CHARTABLE },
           medicalRecord: { is: null },
@@ -100,6 +106,7 @@ export class DoctorDayService {
     const loadedIds = [...loaded.keys()];
     const pastDeadlineCount = await this.prisma.appointment.count({
       where: {
+        tenantId,
         doctorId,
         status: { in: CHARTABLE },
         medicalRecord: { is: null },

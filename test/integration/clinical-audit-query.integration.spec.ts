@@ -8,6 +8,7 @@ import {
   type ClinicalHarness,
 } from './helpers/clinical-fixture';
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -117,6 +118,7 @@ describe('clinical access audit listing and retention (integration)', () => {
     }
     const old = await harness.client.clinicalAccessAudit.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         requesterId: harness.actors.doctorA.id,
         requesterRole: 'DOCTOR',
         subjectPatientId: harness.actors.patientA.id,

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { FollowUpStatus, Prisma } from '@prisma/client';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { ForbiddenAccessError } from '../auth/errors';
 import { ReceptionistAssignmentsService } from '../clinics/receptionist-assignments.service';
@@ -41,8 +42,10 @@ export class FollowUpLinkService {
     dto: LinkFollowUpDto,
     auth: AuthContext,
   ): Promise<FollowUpView> {
-    const followUp = await this.prisma.followUp.findUnique({
-      where: { id: followUpId },
+    const tenantId = requireTenantId(auth);
+
+    const followUp = await this.prisma.followUp.findFirst({
+      where: { id: followUpId, tenantId },
       include: LINK_INCLUDE,
     });
     if (!followUp) {
@@ -55,8 +58,8 @@ export class FollowUpLinkService {
       throw new FollowUpInvalidTransitionError();
     }
 
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: dto.appointmentId },
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id: dto.appointmentId, tenantId },
       select: { id: true, patientId: true, doctorId: true },
     });
     if (!appointment) {
@@ -83,7 +86,7 @@ export class FollowUpLinkService {
     try {
       const updated = await this.prisma.runInTransaction(async (tx) => {
         const row = await tx.followUp.update({
-          where: { id: followUpId },
+          where: { id: followUp.id },
           data: {
             status: FollowUpStatus.SCHEDULED,
             linkedAppointmentId: appointment.id,
@@ -113,9 +116,14 @@ export class FollowUpLinkService {
   async releaseForCancelledAppointment(
     tx: Prisma.TransactionClient,
     appointmentId: string,
+    tenantId?: string,
   ): Promise<void> {
     const linked = await tx.followUp.findFirst({
-      where: { linkedAppointmentId: appointmentId, status: FollowUpStatus.SCHEDULED },
+      where: {
+        linkedAppointmentId: appointmentId,
+        status: FollowUpStatus.SCHEDULED,
+        ...(tenantId !== undefined ? { tenantId } : {}),
+      },
       select: { id: true },
     });
     if (!linked) {

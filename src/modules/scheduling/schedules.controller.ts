@@ -13,6 +13,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { TenantScoped } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { CreateTimeOffDto } from './dto/create-time-off.dto';
 import { CreateWindowDto } from './dto/create-window.dto';
@@ -24,6 +25,7 @@ import { SchedulesService } from './schedules.service';
  */
 @ApiTags('scheduling')
 @ApiBearerAuth()
+@TenantScoped()
 @Controller('doctors')
 export class SchedulesController {
   constructor(private readonly schedules: SchedulesService) {}
@@ -38,7 +40,7 @@ export class SchedulesController {
     description: 'Requires a session credential. Roles: DOCTOR.',
   })
   createMyWindow(@Body() dto: CreateWindowDto, @CurrentAuth() auth: AuthContext) {
-    return this.schedules.createWindow(auth.userId, dto);
+    return this.schedules.createWindow(auth.userId, dto, auth);
   }
 
   @Roles('DOCTOR')
@@ -52,7 +54,7 @@ export class SchedulesController {
     @Param('windowId', new ParseUUIDPipe({ version: '4' })) windowId: string,
     @CurrentAuth() auth: AuthContext,
   ): Promise<void> {
-    await this.schedules.deleteWindow(auth.userId, windowId);
+    await this.schedules.deleteWindow(auth.userId, windowId, auth);
   }
 
   @Roles('DOCTOR')
@@ -63,7 +65,7 @@ export class SchedulesController {
     description: 'Requires a session credential. Roles: DOCTOR.',
   })
   createMyTimeOff(@Body() dto: CreateTimeOffDto, @CurrentAuth() auth: AuthContext) {
-    return this.schedules.createTimeOff(auth.userId, dto);
+    return this.schedules.createTimeOff(auth.userId, dto, auth);
   }
 
   @Roles('DOCTOR')
@@ -77,7 +79,7 @@ export class SchedulesController {
     @Param('timeOffId', new ParseUUIDPipe({ version: '4' })) timeOffId: string,
     @CurrentAuth() auth: AuthContext,
   ): Promise<void> {
-    await this.schedules.deleteTimeOff(auth.userId, timeOffId);
+    await this.schedules.deleteTimeOff(auth.userId, timeOffId, auth);
   }
 
   // --- admin / public-read mount ---
@@ -92,8 +94,9 @@ export class SchedulesController {
   createWindow(
     @Param('doctorId', new ParseUUIDPipe({ version: '4' })) doctorId: string,
     @Body() dto: CreateWindowDto,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.schedules.createWindow(doctorId, dto);
+    return this.schedules.createWindow(doctorId, dto, auth);
   }
 
   @Get(':doctorId/schedule')
@@ -101,8 +104,11 @@ export class SchedulesController {
     summary: 'Read a doctor schedule',
     description: 'Requires a session credential.',
   })
-  getSchedule(@Param('doctorId', new ParseUUIDPipe({ version: '4' })) doctorId: string) {
-    return this.schedules.getSchedule(doctorId);
+  getSchedule(
+    @Param('doctorId', new ParseUUIDPipe({ version: '4' })) doctorId: string,
+    @CurrentAuth() auth: AuthContext,
+  ) {
+    return this.schedules.getSchedule(doctorId, auth);
   }
 
   @Roles('ADMIN')
@@ -115,8 +121,9 @@ export class SchedulesController {
   async deleteWindow(
     @Param('doctorId', new ParseUUIDPipe({ version: '4' })) doctorId: string,
     @Param('windowId', new ParseUUIDPipe({ version: '4' })) windowId: string,
+    @CurrentAuth() auth: AuthContext,
   ): Promise<void> {
-    await this.schedules.deleteWindow(doctorId, windowId);
+    await this.schedules.deleteWindow(doctorId, windowId, auth);
   }
 
   @Roles('ADMIN')
@@ -129,8 +136,9 @@ export class SchedulesController {
   createTimeOff(
     @Param('doctorId', new ParseUUIDPipe({ version: '4' })) doctorId: string,
     @Body() dto: CreateTimeOffDto,
+    @CurrentAuth() auth: AuthContext,
   ) {
-    return this.schedules.createTimeOff(doctorId, dto);
+    return this.schedules.createTimeOff(doctorId, dto, auth);
   }
 
   @Roles('ADMIN')
@@ -143,7 +151,8 @@ export class SchedulesController {
   async deleteTimeOff(
     @Param('doctorId', new ParseUUIDPipe({ version: '4' })) doctorId: string,
     @Param('timeOffId', new ParseUUIDPipe({ version: '4' })) timeOffId: string,
+    @CurrentAuth() auth: AuthContext,
   ): Promise<void> {
-    await this.schedules.deleteTimeOff(doctorId, timeOffId);
+    await this.schedules.deleteTimeOff(doctorId, timeOffId, auth);
   }
 }

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { APP_CONFIG, type ApplicationConfiguration } from '../../config/configuration';
 import { PrismaService } from '../prisma/prisma.service';
@@ -33,8 +34,10 @@ export class LateEntryService {
     input: CreateLateEntryGrantDto,
     auth: AuthContext,
   ): Promise<LateEntryGrantView> {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
+    const tenantId = requireTenantId(auth);
+
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, tenantId },
       select: { id: true, endsAt: true, medicalRecord: { select: { id: true } } },
     });
     if (!appointment) {

@@ -8,6 +8,8 @@ import { AdminAnalyticsService } from '../../src/modules/dashboards/admin-analyt
 import type { AdminAnalyticsQueryDto } from '../../src/modules/dashboards/dto/admin-analytics.query-dto';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -60,6 +62,7 @@ describe('admin clinic analytics (integration)', () => {
           ? { fullName, specialty: 'General Practice' }
           : { fullName };
     const provisioned = await users.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email,
       password: PASSWORD,
       role,
@@ -67,7 +70,7 @@ describe('admin clinic analytics (integration)', () => {
     });
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email, password: PASSWORD })
+      .send({ email, password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     return { id: provisioned.id, token: response.body.tokens.accessToken as string };
   }
@@ -97,6 +100,7 @@ describe('admin clinic analytics (integration)', () => {
     const startsAt = localMinutesToInstant(date, minute, 'UTC');
     await client.appointment.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         patientId,
         doctorId,
         clinicId,
@@ -118,6 +122,7 @@ describe('admin clinic analytics (integration)', () => {
   ): Promise<void> {
     await client.doctorWorkingWindow.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         doctorId,
         clinicId,
         weekday: localWeekday(date, 'UTC') as Weekday,
@@ -187,6 +192,7 @@ describe('admin clinic analytics (integration)', () => {
     await addWindow(utilClinic, doctorA, '2026-03-10', 540, 720, 30);
     await client.doctorTimeOff.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         doctorId: doctorA,
         startsAt: localMinutesToInstant('2026-03-10', 540, 'UTC'),
         endsAt: localMinutesToInstant('2026-03-10', 600, 'UTC'),
@@ -469,6 +475,14 @@ describe('admin clinic analytics (integration)', () => {
     const analytics = app.get(AdminAnalyticsService);
     await appRef?.infra.redis.stop();
     const view = await analytics.getReview(
+      {
+        userId: doctorA,
+        role: 'ADMIN',
+        tenantId: DEFAULT_TENANT_ID,
+        sessionId: '00000000-0000-4000-8000-000000000010',
+        jti: '00000000-0000-4000-8000-000000000011',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      },
       {
         startDate: '2026-03-02',
         endDate: '2026-03-02',

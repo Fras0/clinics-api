@@ -5,7 +5,11 @@ import request from 'supertest';
 
 import { localMinutesToInstant } from '../../../src/common/time/clinic-time';
 import { UsersService } from '../../../src/modules/users/users.service';
-import type { AppTestContext } from '../../setup/nest-app';
+import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
+  type AppTestContext,
+} from '../../setup/nest-app';
 import { upcomingMonday } from './horizon-dates';
 
 export const CLINICAL_PASSWORD = 'clinical-pass-1';
@@ -64,6 +68,7 @@ export async function provisionUser(
         ? { fullName: email, specialty: 'General Practice' }
         : { fullName: email };
   const provisioned = await users.provisionAccount({
+    tenantId: role === 'SUPER_ADMIN' ? null : DEFAULT_TENANT_ID,
     email,
     password: CLINICAL_PASSWORD,
     role,
@@ -71,7 +76,11 @@ export async function provisionUser(
   });
   const response = await request(app.getHttpServer())
     .post(LOGIN_URL)
-    .send({ email, password: CLINICAL_PASSWORD })
+    .send({
+      email,
+      password: CLINICAL_PASSWORD,
+      ...(role === 'SUPER_ADMIN' ? {} : { tenantSlug: DEFAULT_TENANT_SLUG }),
+    })
     .expect(200);
   const token = response.body.tokens.accessToken as string;
   tokens.set(email, token);

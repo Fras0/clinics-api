@@ -3,6 +3,7 @@ import { AppointmentStatus, Prisma, type MedicalRecord } from '@prisma/client';
 
 import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { localCalendarDate } from '../../common/time/clinic-time';
 import { APP_CONFIG, type ApplicationConfiguration } from '../../config/configuration';
@@ -216,8 +217,10 @@ export class MedicalRecordsService {
   ) {}
 
   async create(input: CreateMedicalRecordDto, auth: AuthContext): Promise<MedicalRecordView> {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: input.appointmentId },
+    const tenantId = requireTenantId(auth);
+
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id: input.appointmentId, tenantId },
       include: {
         clinic: { select: { timezone: true } },
         medicalRecord: { select: { id: true } },
@@ -266,6 +269,7 @@ export class MedicalRecordsService {
 
         const createdRecord = await tx.medicalRecord.create({
           data: {
+            tenantId,
             appointmentId: appointment.id,
             patientId: appointment.patientId,
             doctorId: appointment.doctorId,
@@ -288,7 +292,7 @@ export class MedicalRecordsService {
       }
       throw error;
     }
-    await this.dayCache.bump(appointment.doctorId);
+    await this.dayCache.bump(tenantId, appointment.doctorId);
     return created;
   }
 
@@ -297,8 +301,9 @@ export class MedicalRecordsService {
     input: AmendMedicalRecordDto,
     auth: AuthContext,
   ): Promise<MedicalRecordView> {
-    const existing = await this.loadRecord(recordId);
-    await this.assertCanReadRecord(existing, auth);
+    const tenantId = requireTenantId(auth);
+    const existing = await this.loadRecord(recordId, tenantId);
+    await this.assertCanReadRecord(existing, auth, tenantId);
 
     if (existing.doctorId !== auth.userId) {
       throw new ForbiddenAccessError();
@@ -314,11 +319,14 @@ export class MedicalRecordsService {
     }
 
     return this.prisma.runInTransaction(async (tx) => {
-      const current = await tx.medicalRecord.findUniqueOrThrow({ where: { id: recordId } });
+      const current = await tx.medicalRecord.findFirst({ where: { id: recordId, tenantId } });
+      if (!current) {
+        throw new MedicalRecordNotFoundError();
+      }
       await this.revisions.recordRevision(tx, snapshotFromRecord(current), auth.userId);
 
       const updated = await tx.medicalRecord.update({
-        where: { id: recordId },
+        where: { id: current.id },
         data: {
           ...(input.chiefComplaint !== undefined ? { chiefComplaint: input.chiefComplaint } : {}),
           ...(input.diagnosis !== undefined ? { diagnosis: input.diagnosis } : {}),
@@ -337,8 +345,9 @@ export class MedicalRecordsService {
     input: CreateAddendumDto,
     auth: AuthContext,
   ): Promise<MedicalRecordView> {
-    const existing = await this.loadRecord(recordId);
-    await this.assertCanReadRecord(existing, auth);
+    const tenantId = requireTenantId(auth);
+    const existing = await this.loadRecord(recordId, tenantId);
+    await this.assertCanReadRecord(existing, auth, tenantId);
 
     if (existing.doctorId !== auth.userId) {
       throw new ForbiddenAccessError();
@@ -351,17 +360,21 @@ export class MedicalRecordsService {
         body: input.body,
       });
 
-      const updated = await tx.medicalRecord.findUniqueOrThrow({
-        where: { id: recordId },
+      const updated = await tx.medicalRecord.findFirst({
+        where: { id: recordId, tenantId },
         include: this.recordInclude(),
       });
+      if (!updated) {
+        throw new MedicalRecordNotFoundError();
+      }
       return toMedicalRecordView(updated);
     });
   }
 
   async getById(recordId: string, auth: AuthContext): Promise<MedicalRecordView> {
-    const record = await this.loadRecord(recordId);
-    await this.assertCanReadRecord(record, auth);
+    const tenantId = requireTenantId(auth);
+    const record = await this.loadRecord(recordId, tenantId);
+    await this.assertCanReadRecord(record, auth, tenantId);
     this.auditContext.setSubjectPatient(record.patientId);
     return toMedicalRecordView(record);
   }
@@ -370,8 +383,9 @@ export class MedicalRecordsService {
     recordId: string,
     auth: AuthContext,
   ): Promise<readonly MedicalRecordRevisionView[]> {
-    const record = await this.loadRecord(recordId);
-    await this.assertCanReadRecord(record, auth);
+    const tenantId = requireTenantId(auth);
+    const record = await this.loadRecord(recordId, tenantId);
+    await this.assertCanReadRecord(record, auth, tenantId);
     this.auditContext.setSubjectPatient(record.patientId);
 
     const rows = await this.prisma.medicalRecordRevision.findMany({
@@ -400,9 +414,9 @@ export class MedicalRecordsService {
     };
   }
 
-  private async loadRecord(recordId: string): Promise<RecordWithRelations> {
-    const record = await this.prisma.medicalRecord.findUnique({
-      where: { id: recordId },
+  private async loadRecord(recordId: string, tenantId: string): Promise<RecordWithRelations> {
+    const record = await this.prisma.medicalRecord.findFirst({
+      where: { id: recordId, tenantId },
       include: this.recordInclude(),
     });
     if (!record) {
@@ -411,8 +425,12 @@ export class MedicalRecordsService {
     return record;
   }
 
-  private async assertCanReadRecord(record: RecordWithRelations, auth: AuthContext): Promise<void> {
-    const subject = await this.buildClinicalSubject(auth, record.patientId);
+  private async assertCanReadRecord(
+    record: RecordWithRelations,
+    auth: AuthContext,
+    tenantId: string,
+  ): Promise<void> {
+    const subject = await this.buildClinicalSubject(auth, record.patientId, tenantId);
     if (
       !canReadClinicalContent(subject, {
         patientId: record.patientId,
@@ -427,10 +445,13 @@ export class MedicalRecordsService {
   private async buildClinicalSubject(
     auth: AuthContext,
     patientId: string,
+    tenantId: string,
   ): Promise<ClinicalScopeSubject> {
     const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
     const treating =
-      auth.role === 'DOCTOR' ? await isTreatingDoctor(this.prisma, auth.userId, patientId) : false;
+      auth.role === 'DOCTOR'
+        ? await isTreatingDoctor(this.prisma, tenantId, auth.userId, patientId)
+        : false;
     return {
       userId: auth.userId,
       role: auth.role,

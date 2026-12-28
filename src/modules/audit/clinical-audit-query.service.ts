@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { ClinicalAccessAudit, Prisma } from '@prisma/client';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
+import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { buildPage, toSkipTake, type Page } from '../../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ListClinicalAccessAuditsQueryDto } from './dto/list-clinical-access-audits.query-dto';
@@ -20,8 +22,13 @@ export interface ClinicalAccessAuditView {
 export class ClinicalAuditQueryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: ListClinicalAccessAuditsQueryDto): Promise<Page<ClinicalAccessAuditView>> {
+  async list(
+    auth: AuthContext,
+    query: ListClinicalAccessAuditsQueryDto,
+  ): Promise<Page<ClinicalAccessAuditView>> {
+    const tenantId = requireTenantId(auth);
     const where: Prisma.ClinicalAccessAuditWhereInput = {
+      tenantId,
       ...(query.patientId !== undefined ? { subjectPatientId: query.patientId } : {}),
       ...(query.requesterId !== undefined ? { requesterId: query.requesterId } : {}),
       ...(query.resource !== undefined ? { resource: query.resource } : {}),

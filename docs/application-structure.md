@@ -772,3 +772,25 @@ src/
 ├── openapi/error-envelope.dto.ts
 └── observability/otel.ts
 ```
+
+
+---
+
+## Multi-Tenancy, Auth Lifecycle, Practice Catalog & Doctors Directory (`011`)
+
+- **Platform Tenants (`TenantsModule` — `@Roles('SUPER_ADMIN')`)**:
+  - `POST /api/v1/platform/tenants` — atomically provisions a tenant and its initial `ADMIN`
+  - `GET /api/v1/platform/tenants` & `GET /api/v1/platform/tenants/:tenantId` — list/inspect tenants
+  - `PATCH /api/v1/platform/tenants/:tenantId` — rename or suspend/reactivate (suspension advances `sessionsInvalidBefore` and deletes tenant `AuthSession` rows)
+  - `POST /api/v1/platform/tenants/:tenantId/admins/:userId/password-reset-token` — `SUPER_ADMIN` lockout recovery for tenant `ADMIN`
+- **Multi-Tenant Auth & Self-Service (`AuthModule`)**:
+  - `POST /api/v1/auth/login` & `POST /api/v1/auth/register` resolve `tenantSlug` from body (precedence) or `X-Tenant-Slug` header; `SUPER_ADMIN` signs in without a slug.
+  - `GET /api/v1/auth/me` (enriched tenant, advisory `mustChangePassword`, unified profile, `assignedClinicIds`), `PATCH /api/v1/auth/me`, `PATCH /api/v1/auth/password`, `POST /api/v1/auth/reset-password` (credential rate-limit bucket), `POST /api/v1/auth/logout` / `signout` (deletes `AuthSession` row).
+- **Practice Staff Directory (`UsersModule` — `@Roles('ADMIN')`, tenant-scoped)**:
+  - `POST /api/v1/users`, `GET /api/v1/users`, `PATCH /api/v1/users/:userId/status`, `POST /api/v1/users/:userId/password-reset-token`
+- **Practice Catalog & Doctors Directory (tenant-scoped)**:
+  - `GET/POST/PATCH/DELETE /api/v1/therapy-categories`
+  - `GET/POST/PATCH/DELETE /api/v1/treatment-packages`
+  - `GET/POST/GET:id/PATCH:id/DELETE:id /api/v1/doctors` (batched Monday–Sunday UTC workload metrics, patient-omitted `assignedPatients`, future-appointment deactivation guard)
+- **Cross-Store Isolation & CORS**:
+  - Exact-origin CORS configured via `CORS_ORIGINS`; Redis locks/caches and RustFS keys (`{tenantId}/{category}/{patientId}/{fileId}.{ext}`) are strictly tenant-prefixed.

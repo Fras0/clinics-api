@@ -5,6 +5,7 @@ import type { Role } from '@prisma/client';
 export const ROLES_KEY = 'roles';
 
 const DEFINED_ROLES: ReadonlySet<string> = new Set<string>([
+  'SUPER_ADMIN',
   'ADMIN',
   'DOCTOR',
   'RECEPTIONIST',
@@ -18,7 +19,7 @@ const DEFINED_ROLES: ReadonlySet<string> = new Set<string>([
 export class RoleMetadataError extends Error {
   constructor(role: string) {
     super(
-      `@Roles() received an undefined role "${role}" — expected ADMIN | DOCTOR | RECEPTIONIST | PATIENT`,
+      `@Roles() received an undefined role "${role}" — expected SUPER_ADMIN | ADMIN | DOCTOR | RECEPTIONIST | PATIENT`,
     );
     this.name = 'RoleMetadataError';
   }

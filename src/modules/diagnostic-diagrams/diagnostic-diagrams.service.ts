@@ -8,6 +8,7 @@ import {
 
 import { isTreatingDoctor } from '../../common/access/treating-doctor';
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { buildPage, toSkipTake, type Page } from '../../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
@@ -72,15 +73,19 @@ export class DiagnosticDiagramsService {
     now: Date,
     auth: AuthContext,
   ): Promise<DiagnosticDiagramView> {
+    const tenantId = requireTenantId(auth);
     this.assertRules(input, now);
-    const patient = await this.prisma.user.findUnique({
-      where: { id: input.patientId },
+    const patient = await this.prisma.user.findFirst({
+      where: { id: input.patientId, tenantId },
       select: { role: true },
     });
     if (patient === null || patient.role !== 'PATIENT') {
       throw new DiagramNotFoundError();
     }
-    if (auth.role === 'DOCTOR' && !(await isTreatingDoctor(this.prisma, auth.userId, input.patientId))) {
+    if (
+      auth.role === 'DOCTOR' &&
+      !(await isTreatingDoctor(this.prisma, tenantId, auth.userId, input.patientId))
+    ) {
       throw new DiagramNotFoundError();
     }
     const unit = normalizeUnit(input.unit);
@@ -88,6 +93,7 @@ export class DiagnosticDiagramsService {
     const created = await this.prisma.runInTransaction(async (tx) => {
       const diagram = await tx.diagnosticDiagram.create({
         data: {
+          tenantId,
           patientId: input.patientId,
           authorId: auth.userId,
           testName: input.testName,
@@ -131,9 +137,10 @@ export class DiagnosticDiagramsService {
     query: ListDiagnosticDiagramsQueryDto,
     auth: AuthContext,
   ): Promise<Page<DiagnosticDiagramView>> {
+    const tenantId = requireTenantId(auth);
     this.auditContext.setSubjectPatient(patientId);
-    const patient = await this.prisma.user.findUnique({
-      where: { id: patientId },
+    const patient = await this.prisma.user.findFirst({
+      where: { id: patientId, tenantId },
       select: { role: true },
     });
     if (patient === null || patient.role !== 'PATIENT') {
@@ -143,20 +150,23 @@ export class DiagnosticDiagramsService {
       throw new DiagramNotFoundError();
     }
     const treating =
-      auth.role === 'DOCTOR' ? await isTreatingDoctor(this.prisma, auth.userId, patientId) : false;
+      auth.role === 'DOCTOR'
+        ? await isTreatingDoctor(this.prisma, tenantId, auth.userId, patientId)
+        : false;
     const scope = listScope({ role: auth.role, userId: auth.userId, isTreatingDoctor: treating });
     if (scope === 'none') {
       throw new DiagramNotFoundError();
     }
     if (scope === 'authored-only') {
       const authored = await this.prisma.diagnosticDiagram.count({
-        where: { patientId, authorId: auth.userId },
+        where: { tenantId, patientId, authorId: auth.userId },
       });
       if (authored === 0) {
         throw new DiagramNotFoundError();
       }
     }
     const where: Prisma.DiagnosticDiagramWhereInput = {
+      tenantId,
       patientId,
       ...(scope === 'authored-only' ? { authorId: auth.userId } : {}),
       ...(query.category !== undefined ? { category: query.category } : {}),

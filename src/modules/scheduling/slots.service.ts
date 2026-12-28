@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
+import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { localMinutesToInstant, localWeekday } from '../../common/time/clinic-time';
 import { ACTIVE_STATUSES } from '../appointments/appointment-transitions';
 import { ClinicsService } from '../clinics/clinics.service';
@@ -38,9 +40,10 @@ export class SlotsService {
     private readonly clinics: ClinicsService,
   ) {}
 
-  async availableSlots(query: AvailableSlotsQuery): Promise<AvailableSlotsView> {
-    await this.requireDoctor(query.doctorId);
-    const clinic = await this.clinics.requireActive(query.clinicId);
+  async availableSlots(query: AvailableSlotsQuery, auth: AuthContext): Promise<AvailableSlotsView> {
+    const tenantId = requireTenantId(auth);
+    await this.requireDoctor(query.doctorId, tenantId);
+    const clinic = await this.clinics.requireActive(query.clinicId, auth);
     const now = query.now ?? new Date();
     const weekday = localWeekday(query.date, clinic.timezone);
     const dayStart = localMinutesToInstant(query.date, 0, clinic.timezone);
@@ -49,6 +52,7 @@ export class SlotsService {
     const [windows, appointments, timeOff] = await Promise.all([
       this.prisma.doctorWorkingWindow.findMany({
         where: {
+          tenantId,
           doctorId: query.doctorId,
           clinicId: query.clinicId,
           weekday,
@@ -57,6 +61,7 @@ export class SlotsService {
       }),
       this.prisma.appointment.findMany({
         where: {
+          tenantId,
           doctorId: query.doctorId,
           status: { in: [...ACTIVE_STATUSES] },
           startsAt: { lt: dayEnd },
@@ -66,6 +71,7 @@ export class SlotsService {
       }),
       this.prisma.doctorTimeOff.findMany({
         where: {
+          tenantId,
           doctorId: query.doctorId,
           startsAt: { lt: dayEnd },
           endsAt: { gt: dayStart },
@@ -97,9 +103,9 @@ export class SlotsService {
     };
   }
 
-  private async requireDoctor(doctorId: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: doctorId },
+  private async requireDoctor(doctorId: string, tenantId: string): Promise<void> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: doctorId, tenantId },
       select: { role: true },
     });
     if (!user || user.role !== 'DOCTOR') {

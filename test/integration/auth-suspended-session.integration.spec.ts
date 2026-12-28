@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 
 import {
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -33,6 +34,7 @@ describe('suspended or missing accounts cannot keep a session (integration)', ()
     const response = await request(app.getHttpServer())
       .post(REGISTER_URL)
       .send({
+        tenantSlug: DEFAULT_TENANT_SLUG,
         email,
         password: PASSWORD,
         fullName: 'Suspend Tester',
@@ -45,7 +47,7 @@ describe('suspended or missing accounts cannot keep a session (integration)', ()
   async function login(email: string): Promise<TokenPair> {
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email, password: PASSWORD })
+      .send({ email, password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     return {
       accessToken: response.body.tokens.accessToken as string,

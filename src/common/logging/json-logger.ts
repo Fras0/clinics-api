@@ -63,6 +63,7 @@ export class JsonLogger implements LoggerService {
       instance: this.instance,
       env: this.env,
       ...(request?.requestId !== undefined ? { requestId: request.requestId } : {}),
+      ...(request?.tenantId !== undefined ? { tenantId: request.tenantId } : {}),
       ...(request?.userId !== undefined ? { userId: request.userId } : {}),
       ...(request?.sessionId !== undefined ? { sessionId: request.sessionId } : {}),
       ...(request?.credentialId !== undefined ? { credentialId: request.credentialId } : {}),

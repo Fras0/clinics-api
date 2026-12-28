@@ -7,7 +7,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
-import type { Role } from '@prisma/client';
+import { trace } from '@opentelemetry/api';
+import type { Role, TenantStatus } from '@prisma/client';
 
 import { RevocationCheckUnavailableError } from '../../modules/auth/errors';
 import { RevocationRegistryService } from '../../modules/auth/revocation-registry.service';
@@ -21,6 +22,7 @@ import { setRequestAuthContext } from '../logging/request-context';
 export interface AuthContext {
   userId: string;
   role: Role;
+  tenantId: string | null;
   sessionId: string;
   /** Unique per-credential identifier (research D10) — revocation key identity. */
   jti: string;
@@ -111,13 +113,22 @@ export class JwtAuthGuard implements CanActivate {
     let user: {
       id: string;
       role: Role;
+      tenantId: string | null;
       status: 'ACTIVE' | 'SUSPENDED';
       sessionsInvalidBefore: Date;
+      tenant: { id: string; status: TenantStatus } | null;
     } | null;
     try {
       user = await this.prisma.user.findUnique({
         where: { id: claims.sub },
-        select: { id: true, role: true, status: true, sessionsInvalidBefore: true },
+        select: {
+          id: true,
+          role: true,
+          tenantId: true,
+          status: true,
+          sessionsInvalidBefore: true,
+          tenant: { select: { id: true, status: true } },
+        },
       });
     } catch {
       this.logger.warn(
@@ -126,10 +137,15 @@ export class JwtAuthGuard implements CanActivate {
       throw unauthorized();
     }
 
+    const tenantInactive =
+      user !== null && user.role !== 'SUPER_ADMIN' && user.tenant?.status !== 'ACTIVE';
+
     if (
       user === null ||
       user.status !== 'ACTIVE' ||
       user.role !== claims.role ||
+      user.tenantId !== claims.tid ||
+      tenantInactive ||
       claims.iat * 1000 < user.sessionsInvalidBefore.getTime()
     ) {
       if (user?.status === 'SUSPENDED') {
@@ -151,15 +167,18 @@ export class JwtAuthGuard implements CanActivate {
     request.authContext = {
       userId: claims.sub,
       role: claims.role,
+      tenantId: claims.tid,
       sessionId: claims.sid,
       jti: claims.jti,
       exp: claims.exp,
     };
     setRequestAuthContext({
       userId: claims.sub,
+      tenantId: claims.tid,
       sessionId: claims.sid,
       credentialId: claims.jti,
     });
+    trace.getActiveSpan()?.setAttribute('clinic.tenant_id', claims.tid ?? 'platform');
     return true;
   }
 }

@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { AppointmentStatus, Prisma, type Appointment, type Weekday } from '@prisma/client';
 
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { buildPage, toSkipTake, type Page } from '../../common/pagination';
 import {
@@ -11,9 +12,7 @@ import {
 } from '../../common/time/clinic-time';
 import { APP_CONFIG, type ApplicationConfiguration } from '../../config/configuration';
 import { ForbiddenAccessError } from '../auth/errors';
-import { ClinicsService } from '../clinics/clinics.service';
-import { ReceptionistAssignmentsService } from '../clinics/receptionist-assignments.service';
-import { UserNotFoundError } from '../clinics/errors';
+import { ClinicNotFoundError, UserNotFoundError } from '../clinics/errors';
 import { FollowUpLinkService } from '../follow-ups/follow-up-link.service';
 import { DoctorDayCache } from '../dashboards/doctor-day-cache';
 import { PrismaService } from '../prisma/prisma.service';
@@ -112,8 +111,6 @@ function uniqueViolationTargetsPatientSlot(error: Prisma.PrismaClientKnownReques
 export class AppointmentsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly clinics: ClinicsService,
-    private readonly assignments: ReceptionistAssignmentsService,
     private readonly bookingLock: BookingLockService,
     private readonly history: AppointmentHistoryService,
     private readonly followUpLink: FollowUpLinkService,
@@ -122,18 +119,20 @@ export class AppointmentsService {
   ) {}
 
   async book(input: BookAppointmentInput, auth: AuthContext): Promise<AppointmentView> {
-    const patientId = await this.resolvePatientId(input, auth);
-    const clinic = await this.clinics.requireActive(input.clinicId);
-    await this.requireDoctor(input.doctorId);
+    const tenantId = requireTenantId(auth);
+    const patientId = await this.resolvePatientId(input, auth, tenantId);
+    const clinic = await this.requireActiveClinic(input.clinicId, tenantId);
+    await this.requireDoctor(input.doctorId, tenantId);
 
     if (auth.role === 'RECEPTIONIST') {
-      const assigned = await this.assignments.assignedClinicIdsFor(auth);
+      const assigned = await this.assignedClinicIdsFor(auth, tenantId);
       if (!assigned.includes(input.clinicId)) {
         throw new ForbiddenAccessError();
       }
     }
 
     const matched = await this.findBookableSlot(
+      tenantId,
       input.doctorId,
       input.clinicId,
       clinic.timezone,
@@ -141,15 +140,17 @@ export class AppointmentsService {
       new Date(),
     );
     if (!matched) {
-      await this.throwIfSlotTakenOrUnbookable(input.doctorId, input.startsAt, this.prisma);
+      await this.throwIfSlotTakenOrUnbookable(tenantId, input.doctorId, input.startsAt, this.prisma);
     }
 
     const booked = await this.bookingLock.withSlotLock(
+      tenantId,
       input.doctorId,
       matched!.startsAt,
       async () =>
         this.prisma.runInTransaction(async (tx) => {
           const rechecked = await this.findBookableSlot(
+            tenantId,
             input.doctorId,
             input.clinicId,
             clinic.timezone,
@@ -158,12 +159,18 @@ export class AppointmentsService {
             tx,
           );
           if (!rechecked) {
-            await this.throwIfSlotTakenOrUnbookable(input.doctorId, matched!.startsAt, tx);
+            await this.throwIfSlotTakenOrUnbookable(
+              tenantId,
+              input.doctorId,
+              matched!.startsAt,
+              tx,
+            );
           }
 
           const slot = rechecked!;
           const overlap = await tx.appointment.findFirst({
             where: {
+              tenantId,
               patientId,
               status: { in: [...ACTIVE_STATUSES] },
               startsAt: { lt: slot.endsAt },
@@ -178,6 +185,7 @@ export class AppointmentsService {
           try {
             const created = await tx.appointment.create({
               data: {
+                tenantId,
                 patientId,
                 doctorId: input.doctorId,
                 clinicId: input.clinicId,
@@ -189,6 +197,7 @@ export class AppointmentsService {
             });
 
             await this.history.record(tx, {
+              tenantId,
               appointmentId: created.id,
               type: 'BOOKED',
               actorId: auth.userId,
@@ -215,11 +224,12 @@ export class AppointmentsService {
           }
         }),
     );
-    await this.dayCache.bump(booked.doctorId);
+    await this.dayCache.bump(tenantId, booked.doctorId);
     return booked;
   }
 
   async list(query: ListAppointmentsQuery, auth: AuthContext): Promise<Page<AppointmentView>> {
+    const tenantId = requireTenantId(auth);
     if (
       (auth.role === 'RECEPTIONIST' || auth.role === 'ADMIN') &&
       (query.from === undefined || query.to === undefined)
@@ -231,8 +241,8 @@ export class AppointmentsService {
       });
     }
 
-    const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
-    const where = this.buildScopedWhere(query, auth, assignedClinicIds);
+    const assignedClinicIds = await this.assignedClinicIdsFor(auth, tenantId);
+    const where = this.buildScopedWhere(query, auth, tenantId, assignedClinicIds);
     const { skip, take } = toSkipTake(query.page, query.pageSize);
 
     const [rows, total] = await Promise.all([
@@ -255,7 +265,8 @@ export class AppointmentsService {
   }
 
   async getById(appointmentId: string, auth: AuthContext): Promise<AppointmentView> {
-    const row = await this.loadScopedAppointment(appointmentId, auth, 'read');
+    const tenantId = requireTenantId(auth);
+    const row = await this.loadScopedAppointment(appointmentId, auth, tenantId, 'read');
     return toView(row, row.clinic.timezone);
   }
 
@@ -264,11 +275,12 @@ export class AppointmentsService {
     input: RescheduleAppointmentDto,
     auth: AuthContext,
   ): Promise<AppointmentView> {
+    const tenantId = requireTenantId(auth);
     if (input.doctorId !== undefined || input.clinicId !== undefined) {
       throw new RescheduleImmutableFieldsError();
     }
 
-    const row = await this.loadScopedAppointment(appointmentId, auth, 'cancel');
+    const row = await this.loadScopedAppointment(appointmentId, auth, tenantId, 'cancel');
     this.assertPatientCutoff(row.startsAt, auth);
 
     if (row.status !== 'SCHEDULED') {
@@ -276,6 +288,7 @@ export class AppointmentsService {
     }
 
     const matched = await this.findBookableSlot(
+      tenantId,
       row.doctorId,
       row.clinicId,
       row.clinic.timezone,
@@ -291,11 +304,13 @@ export class AppointmentsService {
     const previousStartsAt = row.startsAt;
 
     const rescheduled = await this.bookingLock.withSlotLock(
+      tenantId,
       row.doctorId,
       matched.startsAt,
       async () =>
         this.prisma.runInTransaction(async (tx) => {
           const rechecked = await this.findBookableSlot(
+            tenantId,
             row.doctorId,
             row.clinicId,
             row.clinic.timezone,
@@ -310,6 +325,7 @@ export class AppointmentsService {
 
           const overlap = await tx.appointment.findFirst({
             where: {
+              tenantId,
               patientId: row.patientId,
               id: { not: appointmentId },
               status: { in: [...ACTIVE_STATUSES] },
@@ -324,7 +340,7 @@ export class AppointmentsService {
 
           try {
             const updated = await tx.appointment.update({
-              where: { id: appointmentId },
+              where: { id: appointmentId, tenantId },
               data: {
                 startsAt: rechecked.startsAt,
                 endsAt: rechecked.endsAt,
@@ -332,6 +348,7 @@ export class AppointmentsService {
             });
 
             await this.history.record(tx, {
+              tenantId,
               appointmentId,
               type: 'RESCHEDULED',
               actorId: auth.userId,
@@ -355,18 +372,19 @@ export class AppointmentsService {
           }
         }),
     );
-    await this.dayCache.bump(rescheduled.doctorId);
+    await this.dayCache.bump(tenantId, rescheduled.doctorId);
     return rescheduled;
   }
 
   async cancel(appointmentId: string, reason: string, auth: AuthContext): Promise<AppointmentView> {
-    const row = await this.loadScopedAppointment(appointmentId, auth, 'cancel');
+    const tenantId = requireTenantId(auth);
+    const row = await this.loadScopedAppointment(appointmentId, auth, tenantId, 'cancel');
     this.assertPatientCutoff(row.startsAt, auth);
     assertTransition(row.status, 'CANCELLED');
 
     const updated = await this.prisma.runInTransaction(async (tx) => {
       const next = await tx.appointment.update({
-        where: { id: appointmentId },
+        where: { id: appointmentId, tenantId },
         data: {
           status: 'CANCELLED',
           cancellationReason: reason,
@@ -374,6 +392,7 @@ export class AppointmentsService {
       });
 
       await this.history.record(tx, {
+        tenantId,
         appointmentId,
         type: 'CANCELLED',
         actorId: auth.userId,
@@ -390,7 +409,7 @@ export class AppointmentsService {
       return next;
     });
 
-    await this.dayCache.bump(updated.doctorId);
+    await this.dayCache.bump(tenantId, updated.doctorId);
     return toView(updated, row.clinic.timezone);
   }
 
@@ -399,15 +418,16 @@ export class AppointmentsService {
     next: AppointmentStatus,
     auth: AuthContext,
   ): Promise<AppointmentView> {
-    const row = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
+    const tenantId = requireTenantId(auth);
+    const row = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, tenantId },
       include: { clinic: { select: { timezone: true } } },
     });
     if (!row) {
       throw new AppointmentNotFoundError();
     }
 
-    const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
+    const assignedClinicIds = await this.assignedClinicIdsFor(auth, tenantId);
     const subject = this.toSubject(auth, assignedClinicIds);
     const target = {
       patientId: row.patientId,
@@ -426,11 +446,12 @@ export class AppointmentsService {
 
     const updated = await this.prisma.runInTransaction(async (tx) => {
       const nextRow = await tx.appointment.update({
-        where: { id: appointmentId },
+        where: { id: appointmentId, tenantId },
         data: { status: next },
       });
 
       await this.history.record(tx, {
+        tenantId,
         appointmentId,
         type: 'STATUS_CHANGED',
         actorId: auth.userId,
@@ -445,7 +466,7 @@ export class AppointmentsService {
       return nextRow;
     });
 
-    await this.dayCache.bump(updated.doctorId);
+    await this.dayCache.bump(tenantId, updated.doctorId);
     return toView(updated, row.clinic.timezone);
   }
 
@@ -471,20 +492,36 @@ export class AppointmentsService {
     };
   }
 
+  private async assignedClinicIdsFor(
+    auth: AuthContext,
+    tenantId: string,
+  ): Promise<readonly string[]> {
+    if (auth.role !== 'RECEPTIONIST') {
+      return [];
+    }
+    const rows = await this.prisma.receptionistClinicAssignment.findMany({
+      where: { tenantId, userId: auth.userId },
+      select: { clinicId: true },
+      orderBy: { clinicId: 'asc' },
+    });
+    return rows.map((r) => r.clinicId);
+  }
+
   private async loadScopedAppointment(
     appointmentId: string,
     auth: AuthContext,
+    tenantId: string,
     mode: 'read' | 'cancel',
   ): Promise<Appointment & { clinic: { timezone: string } }> {
-    const row = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId },
+    const row = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, tenantId },
       include: { clinic: { select: { timezone: true } } },
     });
     if (!row) {
       throw new AppointmentNotFoundError();
     }
 
-    const assignedClinicIds = await this.assignments.assignedClinicIdsFor(auth);
+    const assignedClinicIds = await this.assignedClinicIdsFor(auth, tenantId);
     const subject = this.toSubject(auth, assignedClinicIds);
     const target = {
       patientId: row.patientId,
@@ -499,7 +536,11 @@ export class AppointmentsService {
     return row;
   }
 
-  private async resolvePatientId(input: BookAppointmentInput, auth: AuthContext): Promise<string> {
+  private async resolvePatientId(
+    input: BookAppointmentInput,
+    auth: AuthContext,
+    tenantId: string,
+  ): Promise<string> {
     if (auth.role === 'PATIENT') {
       if (input.patientId !== undefined && input.patientId !== auth.userId) {
         throw new ForbiddenAccessError();
@@ -515,8 +556,8 @@ export class AppointmentsService {
           error: 'VALIDATION_ERROR',
         });
       }
-      const patient = await this.prisma.user.findUnique({
-        where: { id: input.patientId },
+      const patient = await this.prisma.user.findFirst({
+        where: { id: input.patientId, tenantId },
         select: { role: true },
       });
       if (!patient || patient.role !== 'PATIENT') {
@@ -528,9 +569,23 @@ export class AppointmentsService {
     throw new ForbiddenAccessError();
   }
 
-  private async requireDoctor(doctorId: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: doctorId },
+  private async requireActiveClinic(
+    clinicId: string,
+    tenantId: string,
+  ): Promise<{ id: string; timezone: string }> {
+    const clinic = await this.prisma.clinic.findFirst({
+      where: { id: clinicId, tenantId, isActive: true },
+      select: { id: true, timezone: true },
+    });
+    if (!clinic) {
+      throw new ClinicNotFoundError();
+    }
+    return clinic;
+  }
+
+  private async requireDoctor(doctorId: string, tenantId: string): Promise<void> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: doctorId, tenantId },
       select: { role: true },
     });
     if (!user || user.role !== 'DOCTOR') {
@@ -543,12 +598,14 @@ export class AppointmentsService {
    * (409, FR-012) from structurally unbookable times (400, FR-014).
    */
   private async throwIfSlotTakenOrUnbookable(
+    tenantId: string,
     doctorId: string,
     startsAt: Date,
     db: Prisma.TransactionClient | PrismaService,
   ): Promise<never> {
     const taken = await db.appointment.findFirst({
       where: {
+        tenantId,
         doctorId,
         startsAt,
         status: { in: [...ACTIVE_STATUSES] },
@@ -562,6 +619,7 @@ export class AppointmentsService {
   }
 
   private async findBookableSlot(
+    tenantId: string,
     doctorId: string,
     clinicId: string,
     timezone: string,
@@ -577,11 +635,12 @@ export class AppointmentsService {
 
     const [windows, appointments, timeOff] = await Promise.all([
       tx.doctorWorkingWindow.findMany({
-        where: { doctorId, clinicId, weekday },
+        where: { tenantId, doctorId, clinicId, weekday },
         select: { startMinute: true, endMinute: true, slotMinutes: true },
       }),
       tx.appointment.findMany({
         where: {
+          tenantId,
           doctorId,
           status: { in: [...ACTIVE_STATUSES] },
           startsAt: { lt: dayEnd },
@@ -592,6 +651,7 @@ export class AppointmentsService {
       }),
       tx.doctorTimeOff.findMany({
         where: {
+          tenantId,
           doctorId,
           startsAt: { lt: dayEnd },
           endsAt: { gt: dayStart },
@@ -617,9 +677,10 @@ export class AppointmentsService {
   private buildScopedWhere(
     query: ListAppointmentsQuery,
     auth: AuthContext,
+    tenantId: string,
     assignedClinicIds: readonly string[],
   ): Prisma.AppointmentWhereInput {
-    const and: Prisma.AppointmentWhereInput[] = [];
+    const and: Prisma.AppointmentWhereInput[] = [{ tenantId }];
 
     switch (auth.role) {
       case 'PATIENT':
@@ -656,6 +717,6 @@ export class AppointmentsService {
       and.push({ startsAt: { lte: new Date(query.to) } });
     }
 
-    return and.length > 0 ? { AND: and } : {};
+    return { AND: and };
   }
 }

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 export interface RequestLogContext {
   requestId: string;
+  tenantId?: string | null;
   userId?: string;
   sessionId?: string;
   credentialId?: string;
@@ -19,6 +20,7 @@ export function getRequestContext(): RequestLogContext | undefined {
 
 export function setRequestAuthContext(input: {
   userId: string;
+  tenantId?: string | null;
   sessionId: string;
   credentialId: string;
 }): void {
@@ -27,6 +29,9 @@ export function setRequestAuthContext(input: {
     return;
   }
   current.userId = input.userId;
+  if (input.tenantId !== undefined) {
+    current.tenantId = input.tenantId;
+  }
   current.sessionId = input.sessionId;
   current.credentialId = input.credentialId;
 }

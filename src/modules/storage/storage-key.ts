@@ -11,11 +11,12 @@ const MIME_TO_EXTENSION = {
 } as const satisfies Record<StorageMimeType, StorageExtension>;
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const KEY_PATTERN = new RegExp(`^(radiology|lab_test)/(${UUID})/(${UUID})\\.(jpg|png|pdf)$`);
+const KEY_PATTERN = new RegExp(`^(${UUID})/(radiology|lab_test)/(${UUID})/(${UUID})\\.(jpg|png|pdf)$`);
 
 export type ParsedStorageKey =
   | {
       readonly ok: true;
+      readonly tenantId: string;
       readonly category: StorageCategory;
       readonly patientId: string;
       readonly fileId: string;
@@ -42,6 +43,7 @@ export function mimeForExtension(ext: StorageExtension): StorageMimeType {
 }
 
 export function buildStorageKey(input: {
+  readonly tenantId: string;
   readonly category: StorageCategory;
   readonly patientId: string;
   readonly fileId?: string;
@@ -52,7 +54,7 @@ export function buildStorageKey(input: {
     throw new Error(`Unsupported MIME type: ${input.mimeType}`);
   }
   const fileId = (input.fileId ?? randomUUID()).toLowerCase();
-  return `${input.category}/${input.patientId.toLowerCase()}/${fileId}.${ext}`;
+  return `${input.tenantId.toLowerCase()}/${input.category}/${input.patientId.toLowerCase()}/${fileId}.${ext}`;
 }
 
 export function parseStorageKey(key: string): ParsedStorageKey {
@@ -60,11 +62,13 @@ export function parseStorageKey(key: string): ParsedStorageKey {
   if (match === null) {
     return { ok: false };
   }
-  const category = match[1];
-  const patientId = match[2];
-  const fileId = match[3];
-  const ext = match[4];
+  const tenantId = match[1];
+  const category = match[2];
+  const patientId = match[3];
+  const fileId = match[4];
+  const ext = match[5];
   if (
+    tenantId === undefined ||
     (category !== 'radiology' && category !== 'lab_test') ||
     patientId === undefined ||
     fileId === undefined ||
@@ -72,5 +76,5 @@ export function parseStorageKey(key: string): ParsedStorageKey {
   ) {
     return { ok: false };
   }
-  return { ok: true, category, patientId, fileId, ext };
+  return { ok: true, tenantId, category, patientId, fileId, ext };
 }

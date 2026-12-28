@@ -3,7 +3,10 @@ import { Prisma } from '@prisma/client';
 import { SessionRegistryService } from '../../src/modules/auth/session-registry.service';
 
 interface TxStub {
-  authSession: { create: jest.Mock };
+  authSession: {
+    create: jest.Mock;
+    deleteMany: jest.Mock;
+  };
   renewalCredential: {
     create: jest.Mock;
     update: jest.Mock;
@@ -15,7 +18,10 @@ interface TxStub {
 
 function makeTxStub(): TxStub {
   return {
-    authSession: { create: jest.fn() },
+    authSession: {
+      create: jest.fn(),
+      deleteMany: jest.fn(),
+    },
     renewalCredential: {
       create: jest.fn(),
       update: jest.fn(),
@@ -59,13 +65,23 @@ describe('SessionRegistryService (unit, stubbed TransactionClient)', () => {
   });
 
   describe('openSession', () => {
-    it('creates the AuthSession and the first ACTIVE record in ONE transaction', async () => {
+    it('prunes expired sessions and creates the AuthSession and first ACTIVE record in ONE transaction', async () => {
+      tx.authSession.deleteMany.mockResolvedValue({ count: 0 });
       tx.authSession.create.mockResolvedValue({ id: SESSION_ID });
       tx.renewalCredential.create.mockResolvedValue({ id: RECORD_ID });
 
       const result = await service.openSession(USER_ID, SESSION_ID, RECORD_ID, DIGEST, EXPIRES_AT);
 
       expect(result).toEqual({ sessionId: SESSION_ID, recordId: RECORD_ID });
+      expect(tx.authSession.deleteMany).toHaveBeenCalledTimes(1);
+      expect(tx.authSession.deleteMany).toHaveBeenCalledWith({
+        where: {
+          userId: USER_ID,
+          renewalCredentials: {
+            none: { expiresAt: { gt: expect.any(Date) } },
+          },
+        },
+      });
       expect(tx.authSession.create).toHaveBeenCalledTimes(1);
       expect(tx.authSession.create).toHaveBeenCalledWith({
         data: { id: SESSION_ID, userId: USER_ID },
@@ -139,30 +155,55 @@ describe('SessionRegistryService (unit, stubbed TransactionClient)', () => {
       });
     });
 
-    it("maps affected rows 0 → 'REPLAY' plus a lineage-wide REVOKED update", async () => {
-      tx.renewalCredential.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({
-        count: 2,
-      });
+    it("maps affected rows 0 → 'REPLAY' and deletes the compromised AuthSession lineage", async () => {
+      tx.renewalCredential.updateMany.mockResolvedValueOnce({ count: 0 });
       tx.renewalCredential.findUnique.mockResolvedValue({ sessionId: SESSION_ID });
+      tx.authSession.deleteMany.mockResolvedValue({ count: 1 });
 
       const outcome = await service.rotate(RECORD_ID, REPLACEMENT);
 
       expect(outcome).toBe('REPLAY');
-      expect(tx.renewalCredential.updateMany).toHaveBeenNthCalledWith(2, {
-        where: { sessionId: SESSION_ID, status: { in: ['ACTIVE', 'ROTATED'] } },
-        data: { status: 'REVOKED' },
+      expect(tx.authSession.deleteMany).toHaveBeenCalledWith({
+        where: { id: SESSION_ID },
       });
       expect(tx.renewalCredential.create).not.toHaveBeenCalled();
     });
 
-    it("treats an unknown presented record as 'REPLAY' without a lineage update", async () => {
+    it("treats an unknown presented record as 'REPLAY' without a lineage deletion", async () => {
       tx.renewalCredential.updateMany.mockResolvedValueOnce({ count: 0 });
       tx.renewalCredential.findUnique.mockResolvedValue(null);
 
       const outcome = await service.rotate(RECORD_ID, REPLACEMENT);
 
       expect(outcome).toBe('REPLAY');
-      expect(tx.renewalCredential.updateMany).toHaveBeenCalledTimes(1);
+      expect(tx.authSession.deleteMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('revocation & cleanup', () => {
+    it('revokeSession deletes the AuthSession row (cascading RenewalCredential)', async () => {
+      tx.authSession.deleteMany.mockResolvedValue({ count: 1 });
+      await service.revokeSession(SESSION_ID);
+      expect(tx.authSession.deleteMany).toHaveBeenCalledWith({
+        where: { id: SESSION_ID },
+      });
+    });
+
+    it('revokeAllSessionsForUser deletes all AuthSession rows for that user', async () => {
+      tx.authSession.deleteMany.mockResolvedValue({ count: 2 });
+      await service.revokeAllSessionsForUser(USER_ID);
+      expect(tx.authSession.deleteMany).toHaveBeenCalledWith({
+        where: { userId: USER_ID },
+      });
+    });
+
+    it('revokeAllSessionsForTenant deletes all AuthSession rows for users in that tenant', async () => {
+      const TENANT_ID = '99999999-9999-4999-8999-999999999999';
+      tx.authSession.deleteMany.mockResolvedValue({ count: 5 });
+      await service.revokeAllSessionsForTenant(TENANT_ID);
+      expect(tx.authSession.deleteMany).toHaveBeenCalledWith({
+        where: { user: { tenantId: TENANT_ID } },
+      });
     });
   });
 });

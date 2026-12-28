@@ -3,6 +3,7 @@ import { FollowUpStatus, Prisma, type FollowUp } from '@prisma/client';
 import { I18nService } from 'nestjs-i18n';
 
 import { ClinicalAuditContext } from '../../common/audit/clinical-audit-context';
+import { requireTenantId } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { buildPage, toSkipTake, type Page } from '../../common/pagination';
 import { localCalendarDate } from '../../common/time/clinic-time';
@@ -96,6 +97,8 @@ export class FollowUpsService {
   ) {}
 
   async flag(recordId: string, dto: FlagFollowUpDto, auth: AuthContext): Promise<FollowUpView> {
+    const tenantId = requireTenantId(auth);
+
     if (auth.role !== 'DOCTOR') {
       throw new ForbiddenAccessError();
     }
@@ -111,8 +114,8 @@ export class FollowUpsService {
       });
     }
 
-    const record = await this.prisma.medicalRecord.findUnique({
-      where: { id: recordId },
+    const record = await this.prisma.medicalRecord.findFirst({
+      where: { id: recordId, tenantId },
       select: {
         id: true,
         patientId: true,
@@ -141,6 +144,7 @@ export class FollowUpsService {
       const created = await this.prisma.runInTransaction(async (tx) => {
         const row = await tx.followUp.create({
           data: {
+            tenantId,
             recordId: record.id,
             patientId: record.patientId,
             recommendingDoctorId: record.doctorId,
@@ -170,12 +174,14 @@ export class FollowUpsService {
     query: PendingFollowUpsQueryDto,
     auth: AuthContext,
   ): Promise<Page<FollowUpView>> {
+    const tenantId = requireTenantId(auth);
+
     if (auth.role === 'PATIENT') {
       throw new ForbiddenAccessError();
     }
 
     const now = new Date();
-    const where = await this.pendingWhereFor(auth, query.clinicId);
+    const where = await this.pendingWhereFor(auth, tenantId, query.clinicId);
     const { skip, take } = toSkipTake(query.page, query.pageSize);
 
     const [rows, total] = await this.prisma.$transaction([
@@ -198,8 +204,10 @@ export class FollowUpsService {
   }
 
   async getById(followUpId: string, auth: AuthContext): Promise<FollowUpView> {
-    const row = await this.prisma.followUp.findUnique({
-      where: { id: followUpId },
+    const tenantId = requireTenantId(auth);
+
+    const row = await this.prisma.followUp.findFirst({
+      where: { id: followUpId, tenantId },
       include: FOLLOW_UP_INCLUDE,
     });
     if (!row || !(await this.canReadFollowUp(auth, row))) {
@@ -215,8 +223,10 @@ export class FollowUpsService {
     dto: DismissFollowUpDto,
     auth: AuthContext,
   ): Promise<FollowUpView> {
-    const existing = await this.prisma.followUp.findUnique({
-      where: { id: followUpId },
+    const tenantId = requireTenantId(auth);
+
+    const existing = await this.prisma.followUp.findFirst({
+      where: { id: followUpId, tenantId },
       include: FOLLOW_UP_INCLUDE,
     });
     if (!existing) {
@@ -239,7 +249,7 @@ export class FollowUpsService {
 
     const updated = await this.prisma.runInTransaction(async (tx) => {
       const row = await tx.followUp.update({
-        where: { id: followUpId },
+        where: { id: existing.id },
         data: {
           status: FollowUpStatus.CANCELLED,
           dismissalReason: dto.reason,
@@ -261,9 +271,10 @@ export class FollowUpsService {
 
   private async pendingWhereFor(
     auth: AuthContext,
+    tenantId: string,
     clinicId?: string,
   ): Promise<Prisma.FollowUpWhereInput> {
-    const base: Prisma.FollowUpWhereInput = { status: FollowUpStatus.PENDING };
+    const base: Prisma.FollowUpWhereInput = { tenantId, status: FollowUpStatus.PENDING };
 
     switch (auth.role) {
       case 'ADMIN':

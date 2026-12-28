@@ -6,7 +6,18 @@ datasource db {
   provider = "postgresql"
 }
 
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum DoctorStatus {
+  ACTIVE
+  ON_LEAVE
+}
+
 enum Role {
+  SUPER_ADMIN
   ADMIN
   DOCTOR
   RECEPTIONIST
@@ -90,18 +101,53 @@ enum DiagramCategory {
   RADAR_CHART
 }
 
-model User {
-  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email        String        @unique
-  passwordHash String
-  role         Role
-  status                 AccountStatus @default(ACTIVE)
-  sessionsInvalidBefore  DateTime      @default(dbgenerated("'1970-01-01 00:00:00+00'::timestamptz")) @db.Timestamptz
-  createdAt              DateTime      @default(now())
-  updatedAt              DateTime      @updatedAt
+model Tenant {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug      String       @unique
+  name      String
+  status    TenantStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
-  patientProfile PatientProfile?
-  doctorProfile  DoctorProfile?
+  users                   User[]
+  clinics                 Clinic[]
+  doctorWorkingWindows    DoctorWorkingWindow[]
+  doctorTimeOffEntries    DoctorTimeOff[]
+  receptionistAssignments ReceptionistClinicAssignment[]
+  appointments            Appointment[]
+  appointmentEvents       AppointmentEvent[]
+  medicalRecords          MedicalRecord[]
+  prescriptions           Prescription[]
+  followUps               FollowUp[]
+  clinicalAccessAudits    ClinicalAccessAudit[]
+  radiologyRecords        RadiologyRecord[]
+  diagnosticDiagrams      DiagnosticDiagram[]
+  therapyCategories       TherapyCategory[]
+  treatmentPackages       TreatmentPackage[]
+
+  @@index([status])
+}
+
+model User {
+  id                    String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId              String?       @db.Uuid
+  email                 String
+  passwordHash          String
+  role                  Role
+  status                AccountStatus @default(ACTIVE)
+  mustChangePassword    Boolean       @default(false)
+  firstName             String        @default("")
+  lastName              String        @default("")
+  fullName              String        @default("")
+  phone                 String?
+  sessionsInvalidBefore DateTime      @default(dbgenerated("'1970-01-01 00:00:00+00'::timestamptz")) @db.Timestamptz
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  tenant              Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  patientProfile      PatientProfile?
+  doctorProfile       DoctorProfile?
+  passwordResetTokens PasswordResetToken[]
 
   authSessions       AuthSession[]
   renewalCredentials RenewalCredential[]
@@ -133,6 +179,10 @@ model User {
   radiologyImpressionRevisionsAuthored RadiologyImpressionRevision[] @relation("RadiologyImpressionRevisionAuthor")
   diagnosticDiagramsAsPatient         DiagnosticDiagram[]            @relation("DiagnosticDiagramPatient")
   diagnosticDiagramsAsAuthor          DiagnosticDiagram[]            @relation("DiagnosticDiagramAuthor")
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([tenantId, role, status])
 }
 
 model PatientProfile {
@@ -144,11 +194,52 @@ model PatientProfile {
 }
 
 model DoctorProfile {
-  userId    String @id @db.Uuid
+  userId    String       @id @db.Uuid
+  firstName String       @default("")
+  lastName  String       @default("")
   fullName  String
   specialty String
+  phone     String?
+  bio       String?      @db.VarChar(1000)
+  status    DoctorStatus @default(ACTIVE)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model TherapyCategory {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @db.Uuid
+  name        String   @db.VarChar(120)
+  description String   @db.VarChar(500)
+  iconName    String   @db.VarChar(64)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
+}
+
+model TreatmentPackage {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
+  title     String   @db.VarChar(120)
+  sessions  Int
+  cost      Decimal  @db.Decimal(10, 2)
+  iconName  String   @db.VarChar(64)
+  colorHex  String   @db.VarChar(7)
+  features  String[]
+  isPopular Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, title])
+  @@index([tenantId, isActive])
 }
 
 // Session lineage (003): unit of replay-triggered revocation. Lifecycle state
@@ -186,8 +277,22 @@ model RenewalCredential {
   @@index([sessionId])
 }
 
+model PasswordResetToken {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @db.Uuid
+  tokenDigest String   @unique
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 model Clinic {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @db.Uuid
   name        String
   addressLine String
   phone       String
@@ -196,6 +301,7 @@ model Clinic {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  tenant                  Tenant                         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   workingWindows          DoctorWorkingWindow[]
   appointments            Appointment[]
   receptionistAssignments ReceptionistClinicAssignment[]
@@ -203,12 +309,14 @@ model Clinic {
   prescriptions           Prescription[]
   followUps               FollowUp[]
 
-  @@unique([name])
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive])
   @@index([isActive])
 }
 
 model DoctorWorkingWindow {
   id          String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String  @db.Uuid
   doctorId    String  @db.Uuid
   clinicId    String  @db.Uuid
   weekday     Weekday
@@ -218,24 +326,30 @@ model DoctorWorkingWindow {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   doctor User   @relation("DoctorWindows", fields: [doctorId], references: [id], onDelete: Cascade)
   clinic Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
 
   @@unique([doctorId, clinicId, weekday, startMinute])
+  @@index([tenantId, doctorId, weekday])
+  @@index([tenantId, clinicId])
   @@index([doctorId, weekday])
   @@index([clinicId])
 }
 
 model DoctorTimeOff {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @db.Uuid
   doctorId  String   @db.Uuid
   startsAt  DateTime
   endsAt    DateTime
   reason    String?
   createdAt DateTime @default(now())
 
-  doctor User @relation("DoctorTimeOff", fields: [doctorId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  doctor User   @relation("DoctorTimeOff", fields: [doctorId], references: [id], onDelete: Cascade)
 
+  @@index([tenantId, doctorId, startsAt])
   @@index([doctorId, startsAt])
   @@index([doctorId, endsAt])
 }
@@ -243,19 +357,24 @@ model DoctorTimeOff {
 model ReceptionistClinicAssignment {
   userId       String   @db.Uuid
   clinicId     String   @db.Uuid
+  tenantId     String   @db.Uuid
   assignedAt   DateTime @default(now())
   assignedById String   @db.Uuid
 
+  tenant     Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   user       User   @relation("ReceptionistAssignments", fields: [userId], references: [id], onDelete: Cascade)
   clinic     Clinic @relation(fields: [clinicId], references: [id], onDelete: Cascade)
   assignedBy User   @relation("AssignmentActor", fields: [assignedById], references: [id], onDelete: Cascade)
 
   @@id([userId, clinicId])
+  @@index([tenantId, userId])
+  @@index([tenantId, clinicId])
   @@index([clinicId])
 }
 
 model Appointment {
   id                 String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String            @db.Uuid
   patientId          String            @db.Uuid
   doctorId           String            @db.Uuid
   clinicId           String            @db.Uuid
@@ -267,6 +386,7 @@ model Appointment {
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   patient  User   @relation("AppointmentPatient", fields: [patientId], references: [id], onDelete: Cascade)
   doctor   User   @relation("AppointmentDoctor", fields: [doctorId], references: [id], onDelete: Cascade)
   bookedBy User   @relation("AppointmentBookedBy", fields: [bookedById], references: [id], onDelete: Cascade)
@@ -276,6 +396,9 @@ model Appointment {
   lateEntryGrant    MedicalRecordLateEntryGrant?
   linkedFollowUp    FollowUp?  @relation("FollowUpLinkedAppointment")
 
+  @@index([tenantId, doctorId, startsAt])
+  @@index([tenantId, patientId, startsAt])
+  @@index([tenantId, clinicId, startsAt])
   @@index([doctorId, startsAt])
   @@index([patientId, startsAt])
   @@index([clinicId, startsAt])
@@ -284,6 +407,7 @@ model Appointment {
 
 model AppointmentEvent {
   id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String                @db.Uuid
   appointmentId String                @db.Uuid
   type          AppointmentEventType
   actorId       String                @db.Uuid
@@ -295,14 +419,17 @@ model AppointmentEvent {
   reason        String?
   occurredAt    DateTime              @default(now())
 
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   actor       User        @relation("AppointmentEventActor", fields: [actorId], references: [id], onDelete: Cascade)
 
+  @@index([tenantId, appointmentId])
   @@index([appointmentId, occurredAt])
 }
 
 model MedicalRecord {
   id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId              String   @db.Uuid
   appointmentId         String   @unique @db.Uuid
   patientId             String   @db.Uuid
   doctorId              String   @db.Uuid
@@ -323,6 +450,7 @@ model MedicalRecord {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
+  tenant         Tenant                       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   appointment    Appointment                  @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
   patient        User                         @relation("MedicalRecordPatient", fields: [patientId], references: [id], onDelete: Cascade)
   doctor         User                         @relation("MedicalRecordDoctor", fields: [doctorId], references: [id], onDelete: Cascade)
@@ -333,6 +461,8 @@ model MedicalRecord {
   prescriptions  Prescription[]
   followUp       FollowUp?
 
+  @@index([tenantId, patientId])
+  @@index([tenantId, doctorId])
   @@index([patientId, createdAt(sort: Desc)])
   @@index([doctorId])
   @@index([clinicId])
@@ -391,6 +521,7 @@ model MedicalRecordLateEntryGrant {
 
 model Prescription {
   id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String             @db.Uuid
   recordId           String             @db.Uuid
   patientId          String             @db.Uuid
   doctorId           String             @db.Uuid
@@ -402,6 +533,7 @@ model Prescription {
   cancelledAt        DateTime?
   issuedAt           DateTime           @default(now())
 
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   record      MedicalRecord      @relation(fields: [recordId], references: [id], onDelete: Cascade)
   patient     User               @relation("PrescriptionPatient", fields: [patientId], references: [id], onDelete: Cascade)
   doctor      User               @relation("PrescriptionDoctor", fields: [doctorId], references: [id], onDelete: Cascade)
@@ -409,6 +541,8 @@ model Prescription {
   cancelledBy User?              @relation("PrescriptionCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
   items       PrescriptionItem[]
 
+  @@index([tenantId, patientId])
+  @@index([tenantId, recordId])
   @@index([recordId])
   @@index([patientId, issuedAt(sort: Desc)])
 }
@@ -430,6 +564,7 @@ model PrescriptionItem {
 
 model FollowUp {
   id                      String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId                String         @db.Uuid
   recordId                String         @db.Uuid @unique
   patientId               String         @db.Uuid
   recommendingDoctorId    String         @db.Uuid
@@ -445,6 +580,7 @@ model FollowUp {
   createdAt               DateTime       @default(now())
   updatedAt               DateTime       @updatedAt
 
+  tenant              Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   record              MedicalRecord          @relation(fields: [recordId], references: [id], onDelete: Cascade)
   patient             User                   @relation("FollowUpPatient", fields: [patientId], references: [id], onDelete: Cascade)
   recommendingDoctor  User                   @relation("FollowUpRecommendingDoctor", fields: [recommendingDoctorId], references: [id], onDelete: Cascade)
@@ -453,6 +589,8 @@ model FollowUp {
   dismissedBy         User?                  @relation("FollowUpDismissedBy", fields: [dismissedById], references: [id], onDelete: SetNull)
   notifications       FollowUpNotification[]
 
+  @@index([tenantId, status, recommendedDate])
+  @@index([tenantId, patientId])
   @@index([clinicId, status, recommendedDate])
   @@index([recommendingDoctorId, status])
 }
@@ -470,6 +608,7 @@ model FollowUpNotification {
 
 model ClinicalAccessAudit {
   id               String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String                @db.Uuid
   requesterId      String                @db.Uuid
   requesterRole    Role
   subjectPatientId String?               @db.Uuid
@@ -478,8 +617,11 @@ model ClinicalAccessAudit {
   outcome          ClinicalAccessOutcome
   occurredAt       DateTime              @default(now())
 
-  requester User @relation("ClinicalAccessAuditRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requester User   @relation("ClinicalAccessAuditRequester", fields: [requesterId], references: [id], onDelete: Cascade)
 
+  @@index([tenantId, occurredAt])
+  @@index([tenantId, subjectPatientId, occurredAt])
   @@index([subjectPatientId, occurredAt(sort: Desc)])
   @@index([requesterId, occurredAt(sort: Desc)])
   @@index([occurredAt])
@@ -487,6 +629,7 @@ model ClinicalAccessAudit {
 
 model RadiologyRecord {
   id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String              @db.Uuid
   patientId     String              @db.Uuid
   authorId      String              @db.Uuid
   scanType      ScanType
@@ -499,11 +642,13 @@ model RadiologyRecord {
   impression    String?             @db.VarChar(4000)
   createdAt     DateTime            @default(now())
 
+  tenant    Tenant                        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   patient   User                          @relation("RadiologyRecordPatient", fields: [patientId], references: [id], onDelete: Cascade)
   author    User                          @relation("RadiologyRecordAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   revisions RadiologyImpressionRevision[]
 
   @@unique([storageKey])
+  @@index([tenantId, patientId, createdAt])
   @@index([patientId, createdAt(sort: Desc)])
   @@index([authorId])
 }
@@ -523,6 +668,7 @@ model RadiologyImpressionRevision {
 
 model DiagnosticDiagram {
   id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String          @db.Uuid
   patientId      String          @db.Uuid
   authorId       String          @db.Uuid
   testName       String          @db.VarChar(120)
@@ -533,11 +679,13 @@ model DiagnosticDiagram {
   referenceUpper Decimal?        @db.Decimal(12, 4)
   createdAt      DateTime        @default(now())
 
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   patient User             @relation("DiagnosticDiagramPatient", fields: [patientId], references: [id], onDelete: Cascade)
   author  User             @relation("DiagnosticDiagramAuthor", fields: [authorId], references: [id], onDelete: Cascade)
   points  LineChartPoint[]
   items   ChartItem[]
 
+  @@index([tenantId, patientId, createdAt])
   @@index([patientId, recordedAt(sort: Desc)])
   @@index([patientId, category, recordedAt(sort: Desc)])
   @@index([authorId])

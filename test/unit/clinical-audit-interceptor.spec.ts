@@ -7,6 +7,7 @@ import { ClinicalAuditInterceptor } from '../../src/common/audit/clinical-audit.
 import { ClinicalAuditService } from '../../src/common/audit/clinical-audit.service';
 import type { AuthContext } from '../../src/common/guards/jwt-auth.guard';
 
+const tenantA = '11111111-1111-4111-8111-111111111111';
 const patientA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const patientB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
@@ -14,6 +15,7 @@ function auth(overrides: Partial<AuthContext>): AuthContext {
   return {
     userId: patientA,
     role: 'PATIENT',
+    tenantId: tenantA,
     sessionId: 'session-1',
     jti: 'jti-1',
     exp: 4_102_444_800,
@@ -88,6 +90,7 @@ describe('ClinicalAuditInterceptor', () => {
     expect(auditService.record).toHaveBeenCalledTimes(1);
     expect(auditService.record).toHaveBeenCalledWith(
       expect.objectContaining({
+        tenantId: tenantA,
         requesterId: patientA,
         requesterRole: 'PATIENT',
         subjectPatientId: patientB,
@@ -111,6 +114,7 @@ describe('ClinicalAuditInterceptor', () => {
     expect(auditService.record).toHaveBeenCalledTimes(1);
     expect(auditService.record).toHaveBeenCalledWith(
       expect.objectContaining({
+        tenantId: tenantA,
         requesterRole: 'DOCTOR',
         subjectPatientId: patientA,
         outcome: 'GRANTED',

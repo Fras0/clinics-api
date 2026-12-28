@@ -2,6 +2,7 @@ import { FollowUpNotificationType, FollowUpStatus } from '@prisma/client';
 
 import { FollowUpReminderService } from '../../src/modules/follow-ups/follow-up-reminder.service';
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -71,6 +72,7 @@ describe('follow-up due reminders — SC-012 (integration)', () => {
     });
     const row = await harness.client.followUp.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         recordId: record.id,
         patientId: harness.actors.patientA.id,
         recommendingDoctorId: harness.actors.doctorA.id,
@@ -134,6 +136,7 @@ describe('follow-up due reminders — SC-012 (integration)', () => {
     });
     const concurrentId = await harness.client.followUp.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         recordId: record.id,
         patientId: harness.actors.patientA.id,
         recommendingDoctorId: harness.actors.doctorA.id,

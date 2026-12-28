@@ -6,6 +6,7 @@ import request from 'supertest';
 import { REDIS_CLIENT } from '../../src/modules/redis/redis.service';
 import { REVOCATION_KEY_PREFIX } from '../../src/modules/auth/revocation-registry.service';
 import {
+  DEFAULT_TENANT_SLUG,
   bootAppAgainst,
   createIntegrationApp,
   destroyIntegrationApp,
@@ -74,6 +75,7 @@ describe('auth signout — immediate revocation (integration)', () => {
     const response = await request(app.getHttpServer())
       .post(REGISTER_URL)
       .send({
+        tenantSlug: DEFAULT_TENANT_SLUG,
         email,
         password: PASSWORD,
         fullName: 'Sign Out Tester',
@@ -86,7 +88,7 @@ describe('auth signout — immediate revocation (integration)', () => {
   async function login(email: string): Promise<string> {
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email, password: PASSWORD })
+      .send({ email, password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     return response.body.tokens.accessToken as string;
   }

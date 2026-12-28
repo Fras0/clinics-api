@@ -14,6 +14,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { requireTenantId, TenantScoped } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { AppointmentHistoryService } from './appointment-history.service';
 import { AppointmentsService } from './appointments.service';
@@ -25,6 +26,7 @@ import { RescheduleAppointmentDto } from './dto/reschedule-appointment.dto';
 
 @ApiTags('appointments')
 @ApiBearerAuth()
+@TenantScoped()
 @Controller('appointments')
 export class AppointmentsController {
   constructor(
@@ -40,6 +42,7 @@ export class AppointmentsController {
     description: 'Requires a session credential. Roles: PATIENT, RECEPTIONIST.',
   })
   book(@Body() dto: BookAppointmentDto, @CurrentAuth() auth: AuthContext) {
+    requireTenantId(auth);
     return this.appointments.book(dto, auth);
   }
 
@@ -49,6 +52,7 @@ export class AppointmentsController {
     description: 'Requires a session credential.',
   })
   list(@Query() query: ListAppointmentsQueryDto, @CurrentAuth() auth: AuthContext) {
+    requireTenantId(auth);
     return this.appointments.list(query, auth);
   }
 
@@ -61,6 +65,7 @@ export class AppointmentsController {
     @Param('appointmentId', new ParseUUIDPipe({ version: '4' })) appointmentId: string,
     @CurrentAuth() auth: AuthContext,
   ) {
+    requireTenantId(auth);
     const events = await this.history.list(appointmentId, auth);
     return { appointmentId, events };
   }
@@ -74,6 +79,7 @@ export class AppointmentsController {
     @Param('appointmentId', new ParseUUIDPipe({ version: '4' })) appointmentId: string,
     @CurrentAuth() auth: AuthContext,
   ) {
+    requireTenantId(auth);
     return this.appointments.getById(appointmentId, auth);
   }
 
@@ -88,6 +94,7 @@ export class AppointmentsController {
     @Body() dto: RescheduleAppointmentDto,
     @CurrentAuth() auth: AuthContext,
   ) {
+    requireTenantId(auth);
     return this.appointments.reschedule(appointmentId, dto, auth);
   }
 
@@ -102,6 +109,7 @@ export class AppointmentsController {
     @Body() dto: CancelAppointmentDto,
     @CurrentAuth() auth: AuthContext,
   ) {
+    requireTenantId(auth);
     return this.appointments.cancel(appointmentId, dto.reason, auth);
   }
 
@@ -116,6 +124,7 @@ export class AppointmentsController {
     @Body() dto: ChangeStatusDto,
     @CurrentAuth() auth: AuthContext,
   ) {
+    requireTenantId(auth);
     return this.appointments.changeStatus(appointmentId, dto.status, auth);
   }
 }

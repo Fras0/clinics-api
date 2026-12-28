@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { TenantScoped } from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { ConfirmFileDto } from './dto/confirm-file.dto';
 import { CreateUploadPermissionDto } from './dto/create-upload-permission.dto';
@@ -10,6 +11,7 @@ import { StorageService } from './storage.service';
 
 @ApiTags('storage')
 @ApiBearerAuth()
+@TenantScoped()
 @Controller('storage')
 export class StorageController {
   constructor(private readonly storage: StorageService) {}

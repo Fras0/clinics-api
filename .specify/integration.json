@@ -1,0 +1,25 @@
+{
+  "version": "1.5.2.dev0",
+  "integration_state_schema": 1,
+  "installed_integrations": [
+    "opencode",
+    "cursor-agent",
+    "agy"
+  ],
+  "integration_settings": {
+    "opencode": {
+      "script": "ps",
+      "invoke_separator": "."
+    },
+    "cursor-agent": {
+      "script": "ps",
+      "invoke_separator": "-"
+    },
+    "agy": {
+      "script": "ps",
+      "invoke_separator": "-"
+    }
+  },
+  "integration": "cursor-agent",
+  "default_integration": "cursor-agent"
+}

@@ -7,6 +7,8 @@ import request from 'supertest';
 import { CacheService } from '../../src/modules/redis/redis.service';
 import { UsersService } from '../../src/modules/users/users.service';
 import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -23,6 +25,7 @@ const FORBIDDEN_EN = 'You do not have permission to perform this action';
 const FORBIDDEN_AR = 'لا تملك الإذن للقيام بهذا الإجراء';
 
 const ROLE_EMAILS: Readonly<Record<Role, string>> = {
+  SUPER_ADMIN: 'rbac-super-admin@example.com',
   ADMIN: 'rbac-admin@example.com',
   DOCTOR: 'rbac-doctor@example.com',
   RECEPTIONIST: 'rbac-receptionist@example.com',
@@ -68,6 +71,7 @@ describe('auth RBAC — role-scoped authorization (integration)', () => {
   async function provisionAndLogin(role: Role): Promise<void> {
     const users = app.get(UsersService);
     await users.provisionAccount({
+      tenantId: role === 'SUPER_ADMIN' ? null : DEFAULT_TENANT_ID,
       email: ROLE_EMAILS[role],
       password: PASSWORD,
       role,
@@ -75,7 +79,11 @@ describe('auth RBAC — role-scoped authorization (integration)', () => {
     });
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email: ROLE_EMAILS[role], password: PASSWORD })
+      .send({
+        email: ROLE_EMAILS[role],
+        password: PASSWORD,
+        ...(role === 'SUPER_ADMIN' ? {} : { tenantSlug: DEFAULT_TENANT_SLUG }),
+      })
       .expect(200);
     tokens.set(role, response.body.tokens.accessToken as string);
   }

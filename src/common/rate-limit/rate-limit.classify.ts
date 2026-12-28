@@ -4,6 +4,7 @@ const CREDENTIAL_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/v1/auth/register',
   'POST /api/v1/auth/login',
   'POST /api/v1/auth/renew',
+  'POST /api/v1/auth/reset-password',
 ]);
 
 function pathnameOf(path: string): string {

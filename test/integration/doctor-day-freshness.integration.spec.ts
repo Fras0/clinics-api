@@ -7,6 +7,8 @@ import { localMinutesToInstant } from '../../src/common/time/clinic-time';
 import { UsersService } from '../../src/modules/users/users.service';
 import { upcomingMonday } from './helpers/horizon-dates';
 import {
+  DEFAULT_TENANT_ID,
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -49,6 +51,7 @@ describe('doctor day freshness (integration)', () => {
           ? { fullName, specialty: 'General Practice' }
           : { fullName };
     const provisioned = await users.provisionAccount({
+      tenantId: DEFAULT_TENANT_ID,
       email,
       password: PASSWORD,
       role,
@@ -56,7 +59,7 @@ describe('doctor day freshness (integration)', () => {
     });
     const response = await request(app.getHttpServer())
       .post(LOGIN_URL)
-      .send({ email, password: PASSWORD })
+      .send({ email, password: PASSWORD, tenantSlug: DEFAULT_TENANT_SLUG })
       .expect(200);
     return { id: provisioned.id, token: response.body.tokens.accessToken as string };
   }

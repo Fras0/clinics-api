@@ -1,6 +1,7 @@
 import request from 'supertest';
 
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -36,6 +37,7 @@ describe('late entry grants — US1 (integration)', () => {
     const endsAt = new Date(startsAt.getTime() + 30 * 60_000);
     const row = await harness.client.appointment.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         patientId: harness.actors.patientA.id,
         doctorId: harness.actors.doctorA.id,
         clinicId: harness.actors.clinicId,
@@ -76,6 +78,7 @@ describe('late entry grants — US1 (integration)', () => {
     const recentEnd = new Date(recentStart.getTime() + 30 * 60_000);
     const recentId = await harness.client.appointment.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         patientId: harness.actors.patientA.id,
         doctorId: harness.actors.doctorA.id,
         clinicId: harness.actors.clinicId,

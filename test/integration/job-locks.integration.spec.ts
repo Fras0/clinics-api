@@ -4,6 +4,7 @@ import { ClinicalAuditRetentionScheduler } from '../../src/modules/audit/clinica
 import { FollowUpReminderScheduler } from '../../src/modules/follow-ups/follow-up-reminder.scheduler';
 import { DistributedLockService } from '../../src/modules/redis/distributed-lock.service';
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -36,6 +37,7 @@ describe('background job locks (integration)', () => {
     });
     const followUp = await harness.client.followUp.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         recordId: record.id,
         patientId: harness.actors.patientA.id,
         recommendingDoctorId: harness.actors.doctorA.id,
@@ -81,6 +83,7 @@ describe('background job locks (integration)', () => {
     });
     const heldFollowUp = await harness.client.followUp.create({
       data: {
+        tenantId: DEFAULT_TENANT_ID,
         recordId: record.id,
         patientId: harness.actors.patientA.id,
         recommendingDoctorId: harness.actors.doctorA.id,

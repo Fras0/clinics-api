@@ -1,6 +1,7 @@
 import request from 'supertest';
 
 import {
+  DEFAULT_TENANT_ID,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -34,6 +35,7 @@ describe('medical history paging — US2 (integration)', () => {
       const startsAt = slotAt(date, minute);
       const row = await harness.client.appointment.create({
         data: {
+          tenantId: DEFAULT_TENANT_ID,
           patientId: harness.actors.patientA.id,
           doctorId: harness.actors.doctorA.id,
           clinicId: harness.actors.clinicId,

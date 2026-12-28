@@ -4,6 +4,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import request from 'supertest';
 
 import {
+  DEFAULT_TENANT_SLUG,
   createIntegrationApp,
   destroyIntegrationApp,
   type AppTestContext,
@@ -14,6 +15,7 @@ const LOGIN_URL = '/api/v1/auth/login';
 const RENEW_URL = '/api/v1/auth/renew';
 
 const VALID_REGISTRATION = {
+  tenantSlug: DEFAULT_TENANT_SLUG,
   email: 'Sara@Example.com',
   password: 'patient-pass-1',
   fullName: 'Sara Ahmed',
@@ -39,7 +41,11 @@ interface LoginOutcome {
 async function signIn(app: INestApplication): Promise<LoginOutcome> {
   const response = await request(app.getHttpServer())
     .post(LOGIN_URL)
-    .send({ email: VALID_REGISTRATION.email, password: VALID_REGISTRATION.password })
+    .send({
+      email: VALID_REGISTRATION.email,
+      password: VALID_REGISTRATION.password,
+      tenantSlug: DEFAULT_TENANT_SLUG,
+    })
     .expect(200);
   return response.body.tokens;
 }

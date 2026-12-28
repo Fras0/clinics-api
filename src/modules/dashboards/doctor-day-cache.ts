@@ -8,12 +8,17 @@ export type DoctorDayScope = 'today' | `date:${string}`;
 
 const COPY_TTL_SECONDS = 60;
 
-function generationKey(doctorId: string): string {
-  return `dash:doctor:${doctorId}:gen`;
+function generationKey(tenantId: string, doctorId: string): string {
+  return `dash:doctor:${tenantId}:${doctorId}:gen`;
 }
 
-function copyKey(doctorId: string, generation: string, scope: DoctorDayScope): string {
-  return `dash:doctor:${doctorId}:v:${generation}:scope:${scope}`;
+function copyKey(
+  tenantId: string,
+  doctorId: string,
+  generation: string,
+  scope: DoctorDayScope,
+): string {
+  return `dash:doctor:${tenantId}:${doctorId}:v:${generation}:scope:${scope}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -67,10 +72,14 @@ export class DoctorDayCache {
 
   constructor(private readonly cache: CacheService) {}
 
-  async read(doctorId: string, scope: DoctorDayScope): Promise<DoctorDayView | null> {
+  async read(
+    tenantId: string,
+    doctorId: string,
+    scope: DoctorDayScope,
+  ): Promise<DoctorDayView | null> {
     try {
-      const generation = parseGeneration(await this.cache.get(generationKey(doctorId)));
-      const raw = await this.cache.get(copyKey(doctorId, generation, scope));
+      const generation = parseGeneration(await this.cache.get(generationKey(tenantId, doctorId)));
+      const raw = await this.cache.get(copyKey(tenantId, doctorId, generation, scope));
       if (raw === null) {
         return null;
       }
@@ -83,11 +92,16 @@ export class DoctorDayCache {
     }
   }
 
-  async write(doctorId: string, scope: DoctorDayScope, view: DoctorDayView): Promise<void> {
+  async write(
+    tenantId: string,
+    doctorId: string,
+    scope: DoctorDayScope,
+    view: DoctorDayView,
+  ): Promise<void> {
     try {
-      const generation = parseGeneration(await this.cache.get(generationKey(doctorId)));
+      const generation = parseGeneration(await this.cache.get(generationKey(tenantId, doctorId)));
       await this.cache.set(
-        copyKey(doctorId, generation, scope),
+        copyKey(tenantId, doctorId, generation, scope),
         JSON.stringify(view),
         COPY_TTL_SECONDS,
       );
@@ -99,9 +113,9 @@ export class DoctorDayCache {
     }
   }
 
-  async bump(doctorId: string): Promise<void> {
+  async bump(tenantId: string, doctorId: string): Promise<void> {
     try {
-      await this.cache.incrementBy(generationKey(doctorId), 1);
+      await this.cache.incrementBy(generationKey(tenantId, doctorId), 1);
     } catch (error) {
       if (this.unavailable(error, 'bump')) {
         return;

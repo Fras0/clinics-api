@@ -12,6 +12,10 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentAuth } from '../../common/decorators/current-auth.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import {
+  requireTenantId,
+  TenantScoped,
+} from '../../common/decorators/tenant-scoped.decorator';
 import type { AuthContext } from '../../common/guards/jwt-auth.guard';
 import { ForbiddenAccessError } from '../auth/errors';
 import { AssignClinicsDto } from './dto/assign-clinics.dto';
@@ -19,6 +23,7 @@ import { ReceptionistAssignmentsService } from './receptionist-assignments.servi
 
 @ApiTags('clinics')
 @ApiBearerAuth()
+@TenantScoped()
 @Controller('receptionists')
 export class ReceptionistAssignmentsController {
   constructor(private readonly assignments: ReceptionistAssignmentsService) {}
@@ -48,12 +53,13 @@ export class ReceptionistAssignmentsController {
     @Param('userId', new ParseUUIDPipe({ version: '4' })) userId: string,
     @CurrentAuth() auth: AuthContext,
   ): Promise<{ userId: string; clinicIds: readonly string[] }> {
+    requireTenantId(auth);
     const mayRead =
       auth.role === 'ADMIN' || (auth.role === 'RECEPTIONIST' && auth.userId === userId);
     if (!mayRead) {
       throw new ForbiddenAccessError();
     }
-    const clinicIds = await this.assignments.listAssignments(userId);
+    const clinicIds = await this.assignments.listAssignments(userId, auth);
     return { userId, clinicIds };
   }
 }

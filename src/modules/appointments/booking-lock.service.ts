@@ -5,8 +5,8 @@ import { DistributedLockService } from '../redis/distributed-lock.service';
 import { CacheStoreUnavailableError } from '../redis/errors';
 import { BookingUnavailableError, SlotAlreadyBookedError } from './errors';
 
-function slotLockName(doctorId: string, startsAt: Date): string {
-  return `appointment:doctor:${doctorId}:slot:${startsAt.toISOString()}`;
+function slotLockName(tenantId: string, doctorId: string, startsAt: Date): string {
+  return `appointment:${tenantId}:doctor:${doctorId}:slot:${startsAt.toISOString()}`;
 }
 
 /**
@@ -20,8 +20,13 @@ export class BookingLockService {
     @Inject(APP_CONFIG) private readonly config: ApplicationConfiguration,
   ) {}
 
-  async withSlotLock<T>(doctorId: string, startsAt: Date, work: () => Promise<T>): Promise<T> {
-    const name = slotLockName(doctorId, startsAt);
+  async withSlotLock<T>(
+    tenantId: string,
+    doctorId: string,
+    startsAt: Date,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const name = slotLockName(tenantId, doctorId, startsAt);
     let holderToken: string | undefined;
     try {
       // When Redis is paused the TCP socket can still look "ready" and SET hangs;
